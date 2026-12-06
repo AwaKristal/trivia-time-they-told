@@ -669,6 +669,7 @@
           <button class="btn btn-sm" onclick="showView('home')">Back</button>
           <div class="streak-pill">Streak: <span id="current-streak">0</span></div>
         </div>
+        <p id="guest-mode-note" class="tiny-note" style="display:none; text-align:center; margin:0 0 14px;">Guest mode: you can play without an account, but your streak will not be saved and you will not appear on the leaderboard.</p>
         <div class="answer-timer" id="answer-timer" aria-live="polite">
           <div class="answer-timer-top"><span>Time left</span><span id="timer-label">12s</span></div>
           <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
@@ -1884,9 +1885,9 @@
       questionLocked = true;
       stopAnswerTimer();
       document.querySelectorAll(".option-btn, #written-answer-input, #q-options .btn").forEach(el => el.disabled = true);
-      document.getElementById("game-over-msg").textContent = currentUser
+      document.getElementById("game-over-msg").textContent = currentUser?.emailVerified
         ? `Time ran out! Run ended at a streak of ${streak}.`
-        : `Time ran out! Run ended at a streak of ${streak}. Sign in to save your streak to the leaderboard.`;
+        : `Time ran out! Run ended at a streak of ${streak}. Your streak was not saved because you played as a guest.`;
       document.getElementById("game-over-box").style.display = "block";
     }
 
@@ -1915,12 +1916,9 @@
     ];
 
     window.startGame = async () => {
-      if (!currentUser || !currentUser.emailVerified) {
-        showView("account");
-        toast("Sign in with a verified email to play.", "info");
-        return;
-      }
+      const isGuest = !currentUser || !currentUser.emailVerified;
       showView("play");
+      document.getElementById("guest-mode-note").style.display = isGuest ? "block" : "none";
       stopAnswerTimer();
       streak = 0;
       document.getElementById("current-streak").textContent = "0";
@@ -2010,7 +2008,7 @@
       questionLocked = true;
       streak++;
       document.getElementById("current-streak").textContent = streak;
-      if (currentUser && currentUserData && streak > (Number(currentUserData.bestStreak) || 0)) {
+      if (currentUser?.emailVerified && currentUserData && streak > (Number(currentUserData.bestStreak) || 0)) {
         const previousBest = Number(currentUserData.bestStreak) || 0;
         currentUserData.bestStreak = streak;
         try {
@@ -2057,9 +2055,9 @@
         input.style.borderColor = "var(--danger)";
         input.style.background = "rgba(248,113,113,.12)";
         document.getElementById("game-over-msg").textContent =
-          currentUser
+          currentUser?.emailVerified
             ? `Run ended at a streak of ${streak}.`
-            : `Run ended at a streak of ${streak}. Sign in to save your streak to the leaderboard.`;
+            : `Run ended at a streak of ${streak}. Your streak was not saved because you played as a guest.`;
         document.getElementById("game-over-box").style.display = "block";
       }
     }
@@ -2081,9 +2079,9 @@
         btnEl.classList.add("wrong");
         correctIndices.forEach(index => buttons[index]?.classList.add("correct"));
         document.getElementById("game-over-msg").textContent =
-          currentUser
+          currentUser?.emailVerified
             ? `Run ended at a streak of ${streak}.`
-            : `Run ended at a streak of ${streak}. Sign in to save your streak to the leaderboard.`;
+            : `Run ended at a streak of ${streak}. Your streak was not saved because you played as a guest.`;
         document.getElementById("game-over-box").style.display = "block";
       }
     }
