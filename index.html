@@ -902,6 +902,35 @@
     </div>
   </div>
 
+  <!-- ADMIN PASSCODE MODAL -->
+  <div class="modal-backdrop" id="admin-passcode-modal" onclick="if(event.target===this) closeModal('admin-passcode-modal')">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="panel-header">
+        <h3 class="panel-title" id="admin-passcode-title" style="font-size:1.55rem;">Admin Passcode</h3>
+        <button class="btn btn-sm" onclick="closeModal('admin-passcode-modal')">Close</button>
+      </div>
+      <p id="admin-passcode-description" class="tiny-note" style="margin:0 0 15px;">Enter your admin passcode to continue.</p>
+      <div id="admin-passcode-setup-fields" style="display:none;">
+        <div class="field">
+          <label>Create passcode</label>
+          <input type="password" id="admin-passcode-new" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" />
+        </div>
+        <div class="field">
+          <label>Confirm passcode</label>
+          <input type="password" id="admin-passcode-confirm" autocomplete="new-password" minlength="6" placeholder="Repeat your passcode" />
+        </div>
+      </div>
+      <div id="admin-passcode-verify-fields" style="display:none;">
+        <div class="field">
+          <label>Admin passcode</label>
+          <input type="password" id="admin-passcode-enter" autocomplete="current-password" placeholder="Enter your passcode" />
+        </div>
+      </div>
+      <button class="btn btn-primary" id="admin-passcode-submit" style="width:100%;" onclick="submitAdminPasscode()">Continue</button>
+      <p class="tiny-note">Your passcode verifier is saved in your own Firestore profile. It is not stored as plain text.</p>
+    </div>
+  </div>
+
   <!-- ADMIN CREATE QUESTION MODAL -->
   <div class="modal-backdrop" id="admin-modal" onclick="if(event.target===this) closeModal('admin-modal')">
     <div class="modal-card">
@@ -1005,6 +1034,8 @@
     let unusedQuestions = [];
     let currentQuestion = null;
     let streak = 0;
+    let adminPasscodeMode = "verify";
+    let adminPasscodeVerified = false;
 
     // Navigation
     window.showView = (name) => {
@@ -1018,6 +1049,13 @@
 
     window.closeModal = (id) => {
       document.getElementById(id).classList.remove("open");
+      if (id === "admin-modal") adminPasscodeVerified = false;
+      if (id === "admin-passcode-modal") {
+        ["admin-passcode-new", "admin-passcode-confirm", "admin-passcode-enter"].forEach(fieldId => {
+          const field = document.getElementById(fieldId);
+          if (field) field.value = "";
+        });
+      }
     };
 
     // Centralized, non-blocking Toast UI (no browser alert dialogs).
@@ -1444,6 +1482,106 @@
       document.getElementById("user-modal").classList.add("open");
     }
 
+    // ADMIN PASSCODE: a local extra gate before opening the question editor.
+    // The Firestore profile stores a PBKDF2 verifier + random salt, never the raw passcode.
+    function bytesToBase64(bytes) {
+      let binary = "";
+      bytes.forEach(byte => binary += String.fromCharCode(byte));
+      return btoa(binary);
+    }
+
+    function base64ToBytes(value) {
+      return Uint8Array.from(atob(value), char => char.charCodeAt(0));
+    }
+
+    async function deriveAdminPasscodeHash(passcode, saltBase64) {
+      if (!window.crypto?.subtle) throw new Error("Secure passcode storage requires HTTPS or localhost.");
+      const salt = base64ToBytes(saltBase64);
+      const encoder = new TextEncoder();
+      const material = await crypto.subtle.importKey("raw", encoder.encode(passcode), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 180000, hash: "SHA-256" }, material, 256);
+      return bytesToBase64(new Uint8Array(bits));
+    }
+
+    function makeAdminPasscodeSalt() {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      return bytesToBase64(salt);
+    }
+
+    function constantTimeEqual(a, b) {
+      if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+      let diff = 0;
+      for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+      return diff === 0;
+    }
+
+    function showAdminPasscodeDialog(mode) {
+      adminPasscodeMode = mode;
+      adminPasscodeVerified = false;
+      const setup = mode === "setup";
+      document.getElementById("admin-passcode-title").textContent = setup ? "Create Admin Passcode" : "Admin Passcode";
+      document.getElementById("admin-passcode-description").textContent = setup
+        ? "Create a separate passcode before using the question editor. You will need it each time you open the admin panel."
+        : "Enter your admin passcode to open the question editor.";
+      document.getElementById("admin-passcode-setup-fields").style.display = setup ? "block" : "none";
+      document.getElementById("admin-passcode-verify-fields").style.display = setup ? "none" : "block";
+      document.getElementById("admin-passcode-submit").textContent = setup ? "Save Passcode" : "Unlock Admin Panel";
+      document.getElementById("admin-passcode-modal").classList.add("open");
+      setTimeout(() => document.getElementById(setup ? "admin-passcode-new" : "admin-passcode-enter").focus(), 60);
+    }
+
+    window.submitAdminPasscode = async () => {
+      if (!currentUser || currentUser.uid !== ADMIN_UID || !currentUser.emailVerified) {
+        toast("Only the verified admin account can use this panel.", "error");
+        closeModal("admin-passcode-modal");
+        return;
+      }
+      const profileRef = doc(db, "users", currentUser.uid);
+      try {
+        if (adminPasscodeMode === "setup") {
+          const passcode = document.getElementById("admin-passcode-new").value;
+          const confirmation = document.getElementById("admin-passcode-confirm").value;
+          if (passcode.length < 8) { toast("Use at least 8 characters for your passcode.", "error"); return; }
+          if (passcode !== confirmation) { toast("The passcodes do not match.", "error"); return; }
+          const salt = makeAdminPasscodeSalt();
+          const hash = await deriveAdminPasscodeHash(passcode, salt);
+          await updateDoc(profileRef, { adminPasscodeSalt: salt, adminPasscodeHash: hash });
+          currentUserData = { ...(currentUserData || {}), adminPasscodeSalt: salt, adminPasscodeHash: hash };
+          adminPasscodeVerified = true;
+          closeModal("admin-passcode-modal");
+          document.getElementById("admin-msg").textContent = "";
+          document.getElementById("admin-modal").classList.add("open");
+          toast("Admin passcode saved. Question editor unlocked.", "success");
+          return;
+        }
+
+        const entered = document.getElementById("admin-passcode-enter").value;
+        if (!entered) { toast("Enter your admin passcode.", "error"); return; }
+        const profileSnap = await getDoc(profileRef);
+        if (!profileSnap.exists()) throw new Error("Your Firestore profile could not be found.");
+        const profile = profileSnap.data();
+        if (!profile.adminPasscodeSalt || !profile.adminPasscodeHash) {
+          showAdminPasscodeDialog("setup");
+          toast("Create your admin passcode first.", "info");
+          return;
+        }
+        const candidate = await deriveAdminPasscodeHash(entered, profile.adminPasscodeSalt);
+        if (!constantTimeEqual(candidate, profile.adminPasscodeHash)) {
+          toast("Incorrect admin passcode.", "error");
+          document.getElementById("admin-passcode-enter").value = "";
+          return;
+        }
+        currentUserData = { ...(currentUserData || {}), ...profile };
+        adminPasscodeVerified = true;
+        closeModal("admin-passcode-modal");
+        document.getElementById("admin-msg").textContent = "";
+        document.getElementById("admin-modal").classList.add("open");
+        toast("Admin panel unlocked.", "success");
+      } catch (error) {
+        toast(getFriendlyError(error, "Could not verify or save the admin passcode."), "error", 6000);
+      }
+    };
+
     // ADMIN QUESTIONS
     window.toggleQuestionType = () => {
       const written = document.getElementById("admin-type").value === "written";
@@ -1451,14 +1589,28 @@
       document.getElementById("admin-written-fields").style.display = written ? "block" : "none";
     };
 
-    window.openAdminModal = () => {
-      if (!currentUser || currentUser.uid !== ADMIN_UID) return;
-      document.getElementById("admin-msg").textContent = "";
-      document.getElementById("admin-modal").classList.add("open");
+    window.openAdminModal = async () => {
+      if (!currentUser || currentUser.uid !== ADMIN_UID || !currentUser.emailVerified) {
+        toast("Only the verified admin account can use this panel.", "error");
+        return;
+      }
+      try {
+        const profileSnap = await getDoc(doc(db, "users", currentUser.uid));
+        if (!profileSnap.exists()) throw new Error("Your Firestore profile could not be found.");
+        const profile = profileSnap.data();
+        currentUserData = { ...(currentUserData || {}), ...profile };
+        showAdminPasscodeDialog(profile.adminPasscodeSalt && profile.adminPasscodeHash ? "verify" : "setup");
+      } catch (error) {
+        toast(getFriendlyError(error, "Could not open the admin passcode screen."), "error");
+      }
     };
 
     window.createQuestion = async () => {
-      if (!currentUser || currentUser.uid !== ADMIN_UID) return;
+      if (!currentUser || currentUser.uid !== ADMIN_UID || !currentUser.emailVerified || !adminPasscodeVerified) {
+        toast("Unlock the admin panel with your passcode first.", "error");
+        closeModal("admin-modal");
+        return;
+      }
       const msg = document.getElementById("admin-msg");
       const qText = document.getElementById("admin-q").value.trim();
       const answerType = document.getElementById("admin-type").value;
