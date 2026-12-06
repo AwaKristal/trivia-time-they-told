@@ -489,6 +489,25 @@
       color: var(--danger);
     }
 
+    /* Toast notifications */
+    .toast-stack { position:fixed; top:20px; right:20px; z-index:9999; display:flex; flex-direction:column; gap:10px; width:min(380px, calc(100vw - 32px)); pointer-events:none; }
+    .toast-item { pointer-events:auto; display:flex; align-items:flex-start; gap:12px; padding:14px 16px; border:1px solid var(--border-strong); border-radius:15px; background:rgba(22,21,38,.96); color:var(--text); box-shadow:0 18px 50px rgba(0,0,0,.38); animation:toast-in .22s ease-out; }
+    .toast-item.success { border-color:rgba(52,211,153,.4); }
+    .toast-item.error { border-color:rgba(248,113,113,.45); }
+    .toast-item.info { border-color:rgba(201,185,255,.4); }
+    .toast-icon { font-weight:800; line-height:1.3; }
+    .toast-item.success .toast-icon { color:var(--success); }
+    .toast-item.error .toast-icon { color:var(--danger); }
+    .toast-item.info .toast-icon { color:var(--accent); }
+    .toast-copy { flex:1; font-size:.88rem; line-height:1.5; overflow-wrap:anywhere; }
+    .toast-close { background:transparent; border:0; color:var(--muted); cursor:pointer; font-size:1.1rem; padding:0 2px; }
+    .toast-item.leaving { animation:toast-out .18s ease-in forwards; }
+    @keyframes toast-in { from { opacity:0; transform:translateY(-8px) translateX(8px); } to { opacity:1; transform:translate(0); } }
+    @keyframes toast-out { to { opacity:0; transform:translateX(12px); } }
+    .modal-subtitle { color:var(--muted); font-size:.9rem; line-height:1.55; margin:8px 0 18px; }
+    .modal-card .field { margin-bottom:14px; }
+    @media (max-width:600px) { .toast-stack { top:12px; right:12px; left:12px; width:auto; } }
+
     /* MODAL */
     .modal-backdrop {
       position: fixed;
@@ -653,7 +672,7 @@
         <div class="menu-stack">
           <button class="btn btn-primary" onclick="startGame()">Play</button>
           <button class="btn" onclick="openLeaderboard()">Leaderboard</button>
-          <button class="btn" onclick="openAccount()">Account</button>
+          <button class="btn" onclick="openAccount()">My Profile</button>
           <button id="btn-admin-open" class="btn btn-admin" style="display:none;" onclick="openAdminModal()">Create Question</button>
         </div>
       </div>
@@ -737,10 +756,10 @@
 
           <button class="btn btn-primary" style="width:100%;" id="auth-submit-btn" onclick="submitAuth()">Sign In</button>
           <div class="auth-actions" id="auth-recovery-actions">
-            <button class="btn btn-sm" onclick="resetPassword()">Reset Password</button>
-            <button class="btn btn-sm" onclick="resendVerificationFromLogin()">Resend Verification Email</button>
+            <button class="btn btn-sm" onclick="openModal('password-reset-modal')">Forgot Password?</button>
+            <button class="btn btn-sm" onclick="openModal('verification-resend-modal')">Resend Verification</button>
           </div>
-          <p class="tiny-note" id="auth-recovery-hint">Enter your email above first. Verification resend also requires your password.</p>
+          <p class="tiny-note" id="auth-recovery-hint">Password recovery and verification emails open in separate forms.</p>
           <p class="msg err" id="auth-msg"></p>
         </div>
 
@@ -750,9 +769,8 @@
             <h3>Verify your email</h3>
             <p>We sent a verification link to <strong id="verify-email-address"></strong>. Open that email and click the link before playing. If it is missing, check your spam folder or resend it below.</p>
             <div class="auth-actions">
-              <button class="btn btn-primary" onclick="resendVerificationEmail()">Resend Verification Email</button>
-              <button class="btn" onclick="refreshVerificationStatus()">I Verified My Email</button>
-              <button class="btn btn-danger" onclick="logoutUser()">Sign Out</button>
+              <button class="btn btn-primary" onclick="openModal('verification-resend-modal')">Resend Verification</button>
+              <button class="btn" onclick="clearPendingVerification()">Back to Sign In</button>
             </div>
             <p class="msg" id="verify-msg"></p>
           </div>
@@ -814,6 +832,44 @@
       </div>
     </section>
   </main>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- PASSWORD RESET: intentionally separate from verification resend -->
+  <div class="modal-backdrop" id="password-reset-modal" onclick="if(event.target===this) closeModal('password-reset-modal')">
+    <div class="modal-card">
+      <div class="panel-header">
+        <h3 class="panel-title" style="font-size:1.45rem;">Reset Password</h3>
+        <button class="btn btn-sm" onclick="closeModal('password-reset-modal')">Close</button>
+      </div>
+      <p class="modal-subtitle">Enter the email linked to your account. Firebase will send you a secure password-reset link.</p>
+      <div class="field">
+        <label>Email</label>
+        <input type="email" id="reset-email" placeholder="you@example.com" autocomplete="email" />
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="sendPasswordReset()">Send Reset Link</button>
+    </div>
+  </div>
+
+  <!-- VERIFICATION RESEND: separate UI and credentials -->
+  <div class="modal-backdrop" id="verification-resend-modal" onclick="if(event.target===this) closeModal('verification-resend-modal')">
+    <div class="modal-card">
+      <div class="panel-header">
+        <h3 class="panel-title" style="font-size:1.45rem;">Resend Verification</h3>
+        <button class="btn btn-sm" onclick="closeModal('verification-resend-modal')">Close</button>
+      </div>
+      <p class="modal-subtitle">Sign in here temporarily so Firebase can send a fresh verification email. You will be signed out again automatically.</p>
+      <div class="field">
+        <label>Email</label>
+        <input type="email" id="resend-email" placeholder="you@example.com" autocomplete="email" />
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="resend-password" placeholder="Your password" autocomplete="current-password" />
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="sendVerificationAgain()">Send Verification Email</button>
+    </div>
+  </div>
 
   <!-- PUBLIC USER MODAL -->
   <div class="modal-backdrop" id="user-modal" onclick="if(event.target===this) closeModal('user-modal')">
@@ -956,36 +1012,94 @@
       document.getElementById(`view-${name}`).classList.add("active");
     };
 
+    window.openModal = (id) => {
+      document.getElementById(id).classList.add("open");
+    };
+
     window.closeModal = (id) => {
       document.getElementById(id).classList.remove("open");
     };
 
-    // Auth state listener. Unverified users cannot enter the game/profile yet.
+    // Centralized, non-blocking Toast UI (no browser alert dialogs).
+    function toast(message, type = "info", duration = 4200) {
+      const stack = document.getElementById("toast-stack");
+      if (!stack) return;
+      const item = document.createElement("div");
+      item.className = `toast-item ${type}`;
+      const icon = document.createElement("span");
+      icon.className = "toast-icon";
+      icon.textContent = type === "success" ? "✓" : type === "error" ? "!" : "i";
+      const copy = document.createElement("div");
+      copy.className = "toast-copy";
+      copy.textContent = String(message || "");
+      const close = document.createElement("button");
+      close.className = "toast-close";
+      close.type = "button";
+      close.setAttribute("aria-label", "Dismiss notification");
+      close.textContent = "×";
+      const dismiss = () => {
+        if (!item.isConnected) return;
+        item.classList.add("leaving");
+        setTimeout(() => item.remove(), 190);
+      };
+      close.addEventListener("click", dismiss);
+      item.append(icon, copy, close);
+      stack.appendChild(item);
+      while (stack.children.length > 4) stack.firstElementChild.remove();
+      if (duration > 0) setTimeout(dismiss, duration);
+    }
+
+    function getFriendlyError(error, fallback = "Something went wrong.") {
+      const code = error?.code || "";
+      const messages = {
+        "auth/invalid-email": "That email address is not valid.",
+        "auth/user-not-found": "No account was found with that email.",
+        "auth/wrong-password": "The password is incorrect.",
+        "auth/invalid-credential": "The email or password is incorrect.",
+        "auth/email-already-in-use": "An account already uses that email.",
+        "auth/weak-password": "Choose a stronger password with at least 6 characters.",
+        "auth/too-many-requests": "Too many attempts. Please wait a little and try again.",
+        "auth/network-request-failed": "Network error. Check your connection and try again."
+      };
+      return messages[code] || (error?.message || fallback).replace(/^Firebase:\s*/i, "");
+    }
+
+    // AUTH STATE: only verified users can enter the game or profile.
+    let registrationInProgress = false;
+    let authFlowInProgress = false;
+    let pendingVerificationEmail = "";
+
     onAuthStateChanged(auth, async (user) => {
-      currentUser = user;
+      if (registrationInProgress || authFlowInProgress) return;
       const adminBtn = document.getElementById("btn-admin-open");
       const authSection = document.getElementById("auth-section");
       const verifySection = document.getElementById("verification-section");
       const profileSection = document.getElementById("profile-section");
 
       if (user && !user.emailVerified) {
-        adminBtn.style.display = "none";
-        authSection.style.display = "none";
-        profileSection.style.display = "none";
-        verifySection.style.display = "block";
-        document.getElementById("verify-email-address").textContent = user.email || "your email";
-      } else if (user) {
+        pendingVerificationEmail = user.email || pendingVerificationEmail;
+        currentUser = null;
+        try { await signOut(auth); } catch (error) { console.error("Could not sign out unverified user:", error); }
+        return;
+      }
+
+      currentUser = user || null;
+      if (user) {
+        pendingVerificationEmail = "";
         verifySection.style.display = "none";
-        adminBtn.style.display = user.uid === ADMIN_UID ? "inline-flex" : "none";
         authSection.style.display = "none";
         profileSection.style.display = "block";
+        adminBtn.style.display = user.uid === ADMIN_UID ? "inline-flex" : "none";
         await loadMyProfile();
       } else {
         currentUserData = null;
         adminBtn.style.display = "none";
-        verifySection.style.display = "none";
-        authSection.style.display = "block";
+        authSection.style.display = pendingVerificationEmail ? "none" : "block";
+        verifySection.style.display = pendingVerificationEmail ? "block" : "none";
         profileSection.style.display = "none";
+        if (pendingVerificationEmail) {
+          document.getElementById("verify-email-address").textContent = pendingVerificationEmail;
+        }
       }
     });
 
@@ -1018,108 +1132,161 @@
       throw new Error("That image could not be compressed enough. Please choose a smaller image.");
     }
 
+    // AUTH FORMS: registration, sign-in, password reset, and verification resend.
     window.submitAuth = async () => {
-      const msg = document.getElementById("auth-msg");
-      msg.className = "msg err";
-      msg.textContent = "";
       const email = document.getElementById("auth-email").value.trim();
       const pass = document.getElementById("auth-pass").value;
       const username = document.getElementById("auth-username").value.trim();
-      if (!email || !pass) { msg.textContent = "Please fill in email and password."; return; }
+      if (!email || !pass) { toast("Enter your email and password first.", "error"); return; }
 
       try {
+        authFlowInProgress = true;
         if (authMode === "register") {
-          if (!username || username.length < 3) { msg.textContent = "Username must be at least 3 characters."; return; }
-          if (pass.length < 6) { msg.textContent = "Password must be at least 6 characters."; return; }
+          if (!username || username.length < 3) { authFlowInProgress = false; toast("Username must be at least 3 characters.", "error"); return; }
+          if (pass.length < 6) { authFlowInProgress = false; toast("Password must be at least 6 characters.", "error"); return; }
           const bio = document.getElementById("register-bio").value.trim();
           const imageInput = document.getElementById("register-pfp");
           let pfp = "";
           if (imageInput.files && imageInput.files[0]) pfp = await imageFileToDataUrl(imageInput.files[0]);
-          const cred = await createUserWithEmailAndPassword(auth, email, pass);
-          await setDoc(doc(db, "users", cred.user.uid), {
-            uid: cred.user.uid, username, bio, pfp, bestStreak: 0, createdAt: serverTimestamp()
+
+          registrationInProgress = true;
+          const credential = await createUserWithEmailAndPassword(auth, email, pass);
+          await setDoc(doc(db, "users", credential.user.uid), {
+            uid: credential.user.uid,
+            username,
+            bio,
+            pfp,
+            bestStreak: 0,
+            createdAt: serverTimestamp()
           });
-          await cred.user.sendEmailVerification();
-          msg.className = "msg ok";
-          msg.textContent = "Account created! A verification email was sent. Verify your email to unlock the game.";
+          await credential.user.sendEmailVerification();
+          pendingVerificationEmail = email;
+          await signOut(auth); // Firebase signs up by signing in; explicitly end that session.
+          registrationInProgress = false;
+          authFlowInProgress = false;
           document.getElementById("register-bio").value = "";
           document.getElementById("register-pfp").value = "";
+          document.getElementById("verify-email-address").textContent = email;
+          document.getElementById("auth-section").style.display = "none";
+          document.getElementById("verification-section").style.display = "block";
+          document.getElementById("profile-section").style.display = "none";
+          showView("account");
+          toast("Account created. Check your inbox to verify your email. You are signed out until you verify it.", "success", 6500);
         } else {
-          const cred = await signInWithEmailAndPassword(auth, email, pass);
-          if (!cred.user.emailVerified) {
-            document.getElementById("verify-email-address").textContent = cred.user.email || email;
+          const credential = await signInWithEmailAndPassword(auth, email, pass);
+          await credential.user.reload();
+          if (!credential.user.emailVerified) {
+            pendingVerificationEmail = credential.user.email || email;
+            await signOut(auth);
+            authFlowInProgress = false;
+            document.getElementById("verify-email-address").textContent = pendingVerificationEmail;
+            document.getElementById("auth-section").style.display = "none";
             document.getElementById("verification-section").style.display = "block";
+            document.getElementById("profile-section").style.display = "none";
+            showView("account");
+            toast("You must verify your email before signing in. We signed you out.", "error", 6000);
+            return;
           }
+          currentUser = auth.currentUser;
+          authFlowInProgress = false;
+          toast("Welcome back!", "success");
+          await openAccount();
         }
-      } catch (err) {
-        msg.textContent = (err.message || "Something went wrong.").replace("Firebase: ", "");
+      } catch (error) {
+        registrationInProgress = false;
+        if (auth.currentUser && auth.currentUser.emailVerified === false) {
+          try { await signOut(auth); } catch (_) {}
+        }
+        authFlowInProgress = false;
+        toast(getFriendlyError(error), "error", 6000);
       }
     };
 
-    window.resetPassword = async () => {
-      const email = document.getElementById("auth-email").value.trim();
-      const msg = document.getElementById("auth-msg");
-      if (!email) { msg.className = "msg err"; msg.textContent = "Enter your email first to receive a password reset link."; return; }
+    // Password reset uses its own modal and never asks for the current password.
+    window.sendPasswordReset = async () => {
+      const email = document.getElementById("reset-email").value.trim();
+      if (!email) { toast("Enter your account email.", "error"); return; }
       try {
         await auth.sendPasswordResetEmail(email);
-        msg.className = "msg ok";
-        msg.textContent = "Password reset email sent. Check your inbox and spam folder.";
-      } catch (err) { msg.className = "msg err"; msg.textContent = (err.message || "Could not send reset email.").replace("Firebase: ", ""); }
+        closeModal("password-reset-modal");
+        document.getElementById("reset-email").value = "";
+        toast("Password reset link sent. After the password is changed, Firebase automatically revokes existing sessions on all devices; sign in again with the new password.", "success", 7500);
+      } catch (error) {
+        toast(getFriendlyError(error, "Could not send the password reset email."), "error", 6000);
+      }
     };
 
-    window.resendVerificationFromLogin = async () => {
-      const email = document.getElementById("auth-email").value.trim();
-      const pass = document.getElementById("auth-pass").value;
-      const msg = document.getElementById("auth-msg");
-      if (!email || !pass) { msg.className = "msg err"; msg.textContent = "Enter your email and password first to resend verification."; return; }
+    // Verification resend uses a separate modal, signs in only long enough to send the email,
+    // and always signs back out so an unverified account never keeps an active session.
+    window.sendVerificationAgain = async () => {
+      const email = document.getElementById("resend-email").value.trim();
+      const password = document.getElementById("resend-password").value;
+      if (!email || !password) { toast("Enter both your email and password.", "error"); return; }
       try {
-        const cred = await signInWithEmailAndPassword(auth, email, pass);
-        if (cred.user.emailVerified) { msg.className = "msg ok"; msg.textContent = "This email is already verified. You can sign in normally."; return; }
-        await cred.user.sendEmailVerification();
-        msg.className = "msg ok";
-        msg.textContent = "A new verification email was sent. Check your inbox and spam folder.";
-      } catch (err) { msg.className = "msg err"; msg.textContent = (err.message || "Could not resend verification email.").replace("Firebase: ", ""); }
-    };
-
-    window.resendVerificationEmail = async () => {
-      const msg = document.getElementById("verify-msg");
-      try {
-        if (!currentUser) throw new Error("Please sign in again first.");
-        await currentUser.sendEmailVerification();
-        msg.className = "msg ok";
-        msg.textContent = "Verification email sent again. Check your inbox and spam folder.";
-      } catch (err) { msg.className = "msg err"; msg.textContent = (err.message || "Could not send email.").replace("Firebase: ", ""); }
-    };
-
-    window.refreshVerificationStatus = async () => {
-      const msg = document.getElementById("verify-msg");
-      try {
-        if (!currentUser) throw new Error("Please sign in again.");
-        await currentUser.reload();
-        await auth.currentUser.getIdToken(true);
-        if (auth.currentUser.emailVerified) {
-          currentUser = auth.currentUser;
-          msg.className = "msg ok";
-          msg.textContent = "Email verified! Loading your profile...";
+        authFlowInProgress = true;
+        const credential = await signInWithEmailAndPassword(auth, email, password);
+        await credential.user.reload();
+        if (credential.user.emailVerified) {
+          await signOut(auth);
+          authFlowInProgress = false;
+          pendingVerificationEmail = "";
+          document.getElementById("auth-section").style.display = "block";
           document.getElementById("verification-section").style.display = "none";
-          document.getElementById("profile-section").style.display = "block";
-          document.getElementById("btn-admin-open").style.display = currentUser.uid === ADMIN_UID ? "inline-flex" : "none";
-          await loadMyProfile();
-        } else {
-          msg.className = "msg err";
-          msg.textContent = "Firebase has not detected verification yet. Open the link in your email, then try again.";
+          closeModal("verification-resend-modal");
+          toast("That email is already verified. You can sign in normally.", "info");
+          return;
         }
-      } catch (err) { msg.className = "msg err"; msg.textContent = (err.message || "Could not check verification.").replace("Firebase: ", ""); }
+        await credential.user.sendEmailVerification();
+        pendingVerificationEmail = email;
+        await signOut(auth);
+        authFlowInProgress = false;
+        closeModal("verification-resend-modal");
+        document.getElementById("resend-password").value = "";
+        document.getElementById("verify-email-address").textContent = email;
+        document.getElementById("auth-section").style.display = "none";
+        document.getElementById("verification-section").style.display = "block";
+        showView("account");
+        toast("A new verification email has been sent. You are signed out.", "success");
+      } catch (error) {
+        if (auth.currentUser) { try { await signOut(auth); } catch (_) {} }
+        authFlowInProgress = false;
+        toast(getFriendlyError(error, "Could not resend the verification email."), "error", 6000);
+      }
+    };
+
+    window.clearPendingVerification = () => {
+      pendingVerificationEmail = "";
+      document.getElementById("verification-section").style.display = "none";
+      document.getElementById("auth-section").style.display = "block";
+      document.getElementById("auth-email").value = "";
+      document.getElementById("auth-pass").value = "";
+      toast("You can sign in after verifying your email.", "info");
     };
 
     window.logoutUser = async () => {
-      await signOut(auth);
-      showView("home");
+      try {
+        await signOut(auth);
+        currentUser = null;
+        currentUserData = null;
+        showView("home");
+        toast("You have been signed out.", "success");
+      } catch (error) { toast(getFriendlyError(error, "Could not sign out."), "error"); }
     };
 
     window.openAccount = async () => {
       showView("account");
-      if (currentUser?.emailVerified) await loadMyProfile();
+      if (currentUser?.emailVerified) {
+        document.getElementById("auth-section").style.display = "none";
+        document.getElementById("verification-section").style.display = "none";
+        document.getElementById("profile-section").style.display = "block";
+        await loadMyProfile();
+      } else if (pendingVerificationEmail) {
+        document.getElementById("auth-section").style.display = "none";
+        document.getElementById("verification-section").style.display = "block";
+      } else {
+        document.getElementById("auth-section").style.display = "block";
+        document.getElementById("verification-section").style.display = "none";
+      }
     };
 
     function formatDate(ts) {
@@ -1188,24 +1355,17 @@
     window.copyUID = () => {
       if (!currentUser) return;
       navigator.clipboard.writeText(currentUser.uid);
-      const msg = document.getElementById("profile-msg");
-      msg.className = "msg ok";
-      msg.textContent = "UID copied to clipboard.";
+      toast("UID copied to clipboard.", "success");
     };
 
     window.saveProfile = async () => {
       if (!currentUser) return;
-      const msg = document.getElementById("profile-msg");
-      msg.className = "msg";
-      msg.textContent = "Saving...";
-
       const newUsername = document.getElementById("edit-username").value.trim();
       const newBio = document.getElementById("edit-bio").value.trim();
       const fileInput = document.getElementById("edit-pfp");
 
       if (newUsername.length < 3) {
-        msg.className = "msg err";
-        msg.textContent = "Username must be at least 3 characters.";
+        toast("Username must be at least 3 characters.", "error");
         return;
       }
 
@@ -1223,15 +1383,13 @@
         });
         fileInput.value = "";
         await loadMyProfile();
-        msg.className = "msg ok";
-        msg.textContent = "Profile updated.";
+        toast("Profile updated.", "success");
       } catch (err) {
-        msg.className = "msg err";
-        msg.textContent = err.message;
+        toast(getFriendlyError(err, "Could not update your profile."), "error");
       }
     };
 
-    // LEADERBOARD
+    // LEADERBOARD & PUBLIC PROFILES
     window.openLeaderboard = async () => {
       showView("leaderboard");
       document.getElementById("lb-search").value = "";
@@ -1344,15 +1502,15 @@
         document.getElementById("admin-alternate-answers").value = "";
         document.getElementById("admin-type").value = "multiple";
         toggleQuestionType();
-        msg.className = "msg ok";
-        msg.textContent = "Question added!";
+        msg.textContent = "";
+        toast("Question added!", "success");
       } catch (err) {
-        msg.className = "msg err";
-        msg.textContent = err.message;
+        msg.textContent = "";
+        toast(getFriendlyError(err, "Could not publish the question."), "error");
       }
     };
 
-    // GAME ENGINE
+    // GAME ENGINE & SCORING
     const fallbackQuestions = [
       { question: "Which planet has the most moons in our solar system?", options: ["Jupiter", "Saturn", "Uranus", "Neptune"], correctIndex: 1 },
       { question: "What is the chemical symbol for gold?", options: ["Ag", "Gd", "Au", "Go"], correctIndex: 2 },
@@ -1360,8 +1518,9 @@
     ];
 
     window.startGame = async () => {
-      if (currentUser && !currentUser.emailVerified) {
+      if (!currentUser || !currentUser.emailVerified) {
         showView("account");
+        toast("Sign in with a verified email to play.", "info");
         return;
       }
       showView("play");
