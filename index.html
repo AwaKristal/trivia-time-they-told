@@ -954,8 +954,17 @@
           <p class="answer-hint">Add as many valid alternatives as you want. Capitalization and periods will be ignored when checking answers.</p>
         </div>
       </div>
-      <button class="btn btn-primary" style="width:100%;" onclick="createQuestion()">Publish Question</button>
+      <button class="btn btn-primary" id="admin-save-question" style="width:100%;" onclick="createQuestion()">Publish Question</button>
+      <button class="btn" id="admin-cancel-edit" style="width:100%;margin-top:9px;display:none;" onclick="cancelQuestionEdit()">Cancel edit</button>
       <p class="msg" id="admin-msg"></p>
+      <div class="divider"></div>
+      <div class="panel-header" style="margin-bottom:12px;">
+        <h3 style="font-size:1rem;">Existing questions</h3>
+        <button class="btn btn-sm" type="button" onclick="loadAdminQuestions()">Refresh</button>
+      </div>
+      <div id="admin-question-list" style="display:grid;gap:9px;max-height:280px;overflow-y:auto;">
+        <p class="tiny-note">Unlock the admin panel to load questions.</p>
+      </div>
     </div>
   </div>
 
@@ -1532,6 +1541,7 @@
           closeModal("admin-passcode-modal");
           document.getElementById("admin-msg").textContent = "";
           document.getElementById("admin-modal").classList.add("open");
+          await loadAdminQuestions();
           toast("Admin passcode saved. Question editor unlocked.", "success");
           return;
         }
@@ -1562,6 +1572,7 @@
         closeModal("admin-passcode-modal");
         document.getElementById("admin-msg").textContent = "";
         document.getElementById("admin-modal").classList.add("open");
+        await loadAdminQuestions();
         toast("Admin panel unlocked.", "success");
       } catch (error) {
         toast(getFriendlyError(error, "Could not verify or save the admin passcode."), "error", 6000);
@@ -1570,6 +1581,8 @@
 
     // ADMIN QUESTIONS
     let adminOptionCount = 4;
+    let editingQuestionId = null;
+    let editingQuestionCreatedAt = null;
 
     function renderAdminOptions(values = [], checked = []) {
       const editor = document.getElementById("admin-options-editor");
@@ -1641,6 +1654,97 @@
       }
     };
 
+    function resetQuestionEditor() {
+      editingQuestionId = null;
+      editingQuestionCreatedAt = null;
+      document.getElementById("admin-q").value = "";
+      document.getElementById("admin-type").value = "multiple";
+      adminOptionCount = 4;
+      renderAdminOptions();
+      document.getElementById("admin-written-answer").value = "";
+      document.getElementById("admin-alternate-answers").value = "";
+      document.getElementById("admin-save-question").textContent = "Publish Question";
+      document.getElementById("admin-cancel-edit").style.display = "none";
+      document.getElementById("admin-msg").textContent = "";
+      toggleQuestionType();
+    };
+
+    window.cancelQuestionEdit = () => {
+      resetQuestionEditor();
+      toast("Edit cancelled.", "info");
+    };
+
+    window.loadAdminQuestions = async () => {
+      const list = document.getElementById("admin-question-list");
+      if (!currentUser || currentUser.uid !== ADMIN_UID || !currentUser.emailVerified || !adminPasscodeVerified) {
+        list.textContent = "Unlock the admin panel to load questions.";
+        return;
+      }
+      list.textContent = "Loading questions...";
+      try {
+        const snap = await getDocs(collection(db, "questions"));
+        if (snap.empty) {
+          list.textContent = "No questions have been added yet.";
+          return;
+        }
+        list.innerHTML = "";
+        snap.docs.forEach(questionDoc => {
+          const data = questionDoc.data();
+          const item = document.createElement("div");
+          item.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.025);";
+          const copy = document.createElement("div");
+          copy.style.cssText = "min-width:0;flex:1;";
+          const title = document.createElement("div");
+          title.style.cssText = "font-size:.88rem;font-weight:700;overflow-wrap:anywhere;";
+          title.textContent = data.question || "Untitled question";
+          const meta = document.createElement("div");
+          meta.style.cssText = "font-size:.72rem;color:var(--muted);margin-top:4px;";
+          meta.textContent = data.answerType === "written" ? "Written answer" : "Multiple choice";
+          copy.append(title, meta);
+          const edit = document.createElement("button");
+          edit.type = "button";
+          edit.className = "btn btn-sm";
+          edit.textContent = "Edit";
+          edit.addEventListener("click", () => editQuestion(questionDoc.id, data));
+          item.append(copy, edit);
+          list.appendChild(item);
+        });
+      } catch (error) {
+        list.textContent = getFriendlyError(error, "Could not load existing questions.");
+      }
+    };
+
+    window.editQuestion = (questionId, data) => {
+      if (!currentUser || currentUser.uid !== ADMIN_UID || !adminPasscodeVerified) {
+        toast("Unlock the admin panel first.", "error");
+        return;
+      }
+      editingQuestionId = questionId;
+      editingQuestionCreatedAt = data.createdAt;
+      document.getElementById("admin-q").value = data.question || "";
+      const type = data.answerType === "written" ? "written" : "multiple";
+      document.getElementById("admin-type").value = type;
+      if (type === "multiple") {
+        const options = Array.isArray(data.options) ? data.options : [];
+        const correct = Array.isArray(data.correctIndices) && data.correctIndices.length
+          ? data.correctIndices
+          : [Number.isInteger(data.correctIndex) ? data.correctIndex : 0];
+        adminOptionCount = options.length;
+        renderAdminOptions(options, correct);
+      } else {
+        document.getElementById("admin-written-answer").value = data.correctAnswer || data.answer || "";
+        const accepted = Array.isArray(data.acceptedAnswers) ? data.acceptedAnswers : [];
+        const main = data.correctAnswer || data.answer || "";
+        document.getElementById("admin-alternate-answers").value = accepted.filter(answer => answer !== main).join("\n");
+      }
+      toggleQuestionType();
+      document.getElementById("admin-save-question").textContent = "Save changes";
+      document.getElementById("admin-cancel-edit").style.display = "block";
+      document.getElementById("admin-msg").textContent = "";
+      document.getElementById("admin-q").focus();
+      toast("Question loaded into the editor.", "success");
+    };
+
     window.createQuestion = async () => {
       if (!currentUser || currentUser.uid !== ADMIN_UID || !currentUser.emailVerified || !adminPasscodeVerified) {
         toast("Unlock the admin panel with your passcode first.", "error");
@@ -1657,7 +1761,7 @@
         return;
       }
 
-      let questionData = { question: qText, answerType, createdAt: serverTimestamp() };
+      let questionData = { question: qText, answerType };
 
       if (answerType === "multiple") {
         const optionInputs = [...document.querySelectorAll(".admin-option-input")];
@@ -1680,7 +1784,7 @@
       } else {
         const mainAnswer = document.getElementById("admin-written-answer").value.trim();
         const extraAnswers = document.getElementById("admin-alternate-answers").value
-          .split("\\n").map(a => a.trim()).filter(Boolean);
+          .split(/\r?\n/).map(a => a.trim()).filter(Boolean);
         if (!mainAnswer) {
           msg.className = "msg err";
           msg.textContent = "Enter the correct answer.";
@@ -1691,16 +1795,19 @@
       }
 
       try {
-        await addDoc(collection(db, "questions"), questionData);
-        document.getElementById("admin-q").value = "";
-        adminOptionCount = 4;
-        renderAdminOptions();
-        document.getElementById("admin-written-answer").value = "";
-        document.getElementById("admin-alternate-answers").value = "";
-        document.getElementById("admin-type").value = "multiple";
-        toggleQuestionType();
+        if (editingQuestionId) {
+          await setDoc(doc(db, "questions", editingQuestionId), { ...questionData, createdAt: editingQuestionCreatedAt });
+          resetQuestionEditor();
+          await loadAdminQuestions();
+          toast("Question updated!", "success");
+        } else {
+          questionData.createdAt = serverTimestamp();
+          await addDoc(collection(db, "questions"), questionData);
+          resetQuestionEditor();
+          await loadAdminQuestions();
+          toast("Question added!", "success");
+        }
         msg.textContent = "";
-        toast("Question added!", "success");
       } catch (err) {
         msg.textContent = "";
         toast(getFriendlyError(err, "Could not publish the question."), "error");
