@@ -1,0 +1,20 @@
+{
+  "name": "Trivia Time They Told",
+  "short_name": "Trivia Time",
+  "description": "Trivia Time They Told web app",
+  "id": "https://awakristal.github.io/trivia-time-they-told/",
+  "start_url": "https://awakristal.github.io/trivia-time-they-told/",
+  "scope": "https://awakristal.github.io/trivia-time-they-told/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "XD.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
