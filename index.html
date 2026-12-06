@@ -896,17 +896,26 @@
       <div id="admin-passcode-setup-fields" style="display:none;">
         <div class="field">
           <label>Create passcode</label>
-          <input type="password" id="admin-passcode-new" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" />
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input type="password" id="admin-passcode-new" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" style="flex:1;min-width:0;" />
+            <button class="btn btn-sm" type="button" onclick="togglePasscodeVisibility('admin-passcode-new', this)">Show</button>
+          </div>
         </div>
         <div class="field">
           <label>Confirm passcode</label>
-          <input type="password" id="admin-passcode-confirm" autocomplete="new-password" minlength="6" placeholder="Repeat your passcode" />
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input type="password" id="admin-passcode-confirm" autocomplete="new-password" minlength="6" placeholder="Repeat your passcode" style="flex:1;min-width:0;" />
+            <button class="btn btn-sm" type="button" onclick="togglePasscodeVisibility('admin-passcode-confirm', this)">Show</button>
+          </div>
         </div>
       </div>
       <div id="admin-passcode-verify-fields" style="display:none;">
         <div class="field">
           <label>Admin passcode</label>
-          <input type="password" id="admin-passcode-enter" autocomplete="current-password" placeholder="Enter your passcode" />
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input type="password" id="admin-passcode-enter" autocomplete="current-password" placeholder="Enter your passcode" style="flex:1;min-width:0;" />
+            <button class="btn btn-sm" type="button" onclick="togglePasscodeVisibility('admin-passcode-enter', this)">Show</button>
+          </div>
         </div>
       </div>
       <button class="btn btn-primary" id="admin-passcode-submit" style="width:100%;" onclick="submitAdminPasscode()">Continue</button>
@@ -915,7 +924,7 @@
   </div>
 
   <!-- ADMIN CREATE QUESTION MODAL -->
-  <div class="modal-backdrop" id="admin-modal" onclick="if(event.target===this) closeModal('admin-modal')">
+  <div class="modal-backdrop" id="admin-modal">
     <div class="modal-card">
       <div class="panel-header">
         <h3 class="panel-title" style="font-size:1.6rem;">Create Question</h3>
@@ -959,7 +968,10 @@
       <p class="msg" id="admin-msg"></p>
       <div class="divider"></div>
       <div class="panel-header" style="margin-bottom:12px;">
-        <h3 style="font-size:1rem;">Existing questions</h3>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h3 style="font-size:1rem;">Existing questions</h3>
+          <span id="admin-question-count" class="tiny-note">0 questions</span>
+        </div>
         <button class="btn btn-sm" type="button" onclick="loadAdminQuestions()">Refresh</button>
       </div>
       <div id="admin-question-list" style="display:grid;gap:9px;max-height:280px;overflow-y:auto;">
@@ -978,6 +990,7 @@
     const collection = (database, path) => database.collection(path);
     const addDoc = (col, data) => col.add(data);
     const getDocs = (queryRef) => queryRef.get();
+    const deleteDoc = (ref) => ref.delete();
     // Accept both Firebase Compat snapshots (exists boolean) and Modular snapshots (exists() method).
     const snapshotExists = (snap) => typeof snap?.exists === "function" ? snap.exists() : Boolean(snap?.exists);
     const orderBy = (field, direction) => ({ __orderBy: field, direction });
@@ -1026,14 +1039,23 @@
       document.getElementById(id).classList.add("open");
     };
 
+    window.togglePasscodeVisibility = (fieldId, button) => {
+      const field = document.getElementById(fieldId);
+      if (!field) return;
+      const show = field.type === "password";
+      field.type = show ? "text" : "password";
+      button.textContent = show ? "Hide" : "Show";
+    };
+
     window.closeModal = (id) => {
       document.getElementById(id).classList.remove("open");
       if (id === "admin-modal") adminPasscodeVerified = false;
       if (id === "admin-passcode-modal") {
         ["admin-passcode-new", "admin-passcode-confirm", "admin-passcode-enter"].forEach(fieldId => {
           const field = document.getElementById(fieldId);
-          if (field) field.value = "";
+          if (field) { field.value = ""; field.type = "password"; }
         });
+        document.querySelectorAll("#admin-passcode-modal button[onclick^=\"togglePasscodeVisibility\"]").forEach(button => button.textContent = "Show");
       }
     };
 
@@ -1681,8 +1703,11 @@
         return;
       }
       list.textContent = "Loading questions...";
+      const countLabel = document.getElementById("admin-question-count");
+      if (countLabel) countLabel.textContent = "Loading...";
       try {
         const snap = await getDocs(collection(db, "questions"));
+        if (countLabel) countLabel.textContent = snap.size + (snap.size === 1 ? " question" : " questions");
         if (snap.empty) {
           list.textContent = "No questions have been added yet.";
           return;
@@ -1706,11 +1731,36 @@
           edit.className = "btn btn-sm";
           edit.textContent = "Edit";
           edit.addEventListener("click", () => editQuestion(questionDoc.id, data));
-          item.append(copy, edit);
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "btn btn-sm";
+          remove.style.color = "var(--danger)";
+          remove.textContent = "Delete";
+          remove.addEventListener("click", () => deleteQuestion(questionDoc.id, data.question || "this question"));
+          const actions = document.createElement("div");
+          actions.style.cssText = "display:flex;gap:7px;flex-shrink:0;";
+          actions.append(edit, remove);
+          item.append(copy, actions);
           list.appendChild(item);
         });
       } catch (error) {
         list.textContent = getFriendlyError(error, "Could not load existing questions.");
+      }
+    };
+
+    window.deleteQuestion = async (questionId, questionText) => {
+      if (!currentUser || currentUser.uid !== ADMIN_UID || !currentUser.emailVerified || !adminPasscodeVerified) {
+        toast("Unlock the admin panel first.", "error");
+        return;
+      }
+      if (!window.confirm("Delete " + questionText + "? This cannot be undone.")) return;
+      try {
+        await deleteDoc(doc(db, "questions", questionId));
+        if (editingQuestionId === questionId) resetQuestionEditor();
+        toast("Question deleted.", "success");
+        await loadAdminQuestions();
+      } catch (error) {
+        toast(getFriendlyError(error, "Could not delete the question."), "error");
       }
     };
 
