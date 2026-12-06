@@ -1853,15 +1853,21 @@
         const previousBest = Number(currentUserData.bestStreak) || 0;
         currentUserData.bestStreak = streak;
         try {
+          // Refresh the ID token so Firestore receives the latest email_verified claim.
+          await currentUser.reload();
+          if (!currentUser.emailVerified) {
+            throw new Error("This account's email is not verified yet. Verify it, then sign in again.");
+          }
+          await currentUser.getIdToken(true);
           await updateDoc(doc(db, "users", currentUser.uid), { bestStreak: streak });
           currentUserData.bestStreak = streak;
         } catch (error) {
           currentUserData.bestStreak = previousBest;
           console.error("Could not save best streak to users/" + currentUser.uid, error);
           const reason = error?.code === "permission-denied"
-            ? "Firestore denied the bestStreak update. Publish the updated rules and make sure this account is email-verified."
+            ? "Firestore rejected the update. Publish the new firestore.rules from the download link. The rule now validates bestStreak independently instead of requiring every profile field to pass validation."
             : (error?.message || "Unknown Firebase error.");
-          toast("Your answer counted, but Firebase could not save the streak: " + reason, "error", 7000);
+          toast("Your answer counted, but Firebase could not save the streak: " + reason, "error", 8500);
         }
       }
       setTimeout(() => {
