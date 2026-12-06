@@ -484,6 +484,9 @@
     .toast-item.error .toast-icon { color:var(--danger); }
     .toast-item.info .toast-icon { color:var(--accent); }
     .toast-copy { flex:1; font-size:.88rem; line-height:1.5; overflow-wrap:anywhere; }
+    .toast-actions { display:flex; gap:7px; margin-top:10px; flex-wrap:wrap; }
+    .toast-actions button { border:1px solid var(--border-strong); border-radius:9px; padding:6px 11px; font:inherit; font-size:.78rem; font-weight:700; cursor:pointer; background:var(--surface-hover); color:var(--text); }
+    .toast-actions .toast-confirm { background:var(--danger); border-color:var(--danger); color:white; }
     .toast-close { background:transparent; border:0; color:var(--muted); cursor:pointer; font-size:1.1rem; padding:0 2px; }
     .toast-item.leaving { animation:toast-out .18s ease-in forwards; }
     @keyframes toast-in { from { opacity:0; transform:translateY(-8px) translateX(8px); } to { opacity:1; transform:translate(0); } }
@@ -1056,6 +1059,7 @@
     let pausedRemainingMs = 0;
     let gamePaused = false;
     let questionLocked = false;
+    let activeSavedGameId = null;
     let adminPasscodeMode = "verify";
     let adminPasscodeVerified = false;
 
@@ -1117,6 +1121,38 @@
       stack.appendChild(item);
       while (stack.children.length > 4) stack.firstElementChild.remove();
       if (duration > 0) setTimeout(dismiss, duration);
+    }
+
+    // Non-blocking confirmation built from the same toast UI; never uses alert/confirm.
+    function confirmToast(message, onConfirm, confirmLabel = "Delete") {
+      const stack = document.getElementById("toast-stack");
+      if (!stack) return;
+      const item = document.createElement("div");
+      item.className = "toast-item info";
+      const icon = document.createElement("span");
+      icon.className = "toast-icon";
+      icon.textContent = "?";
+      const content = document.createElement("div");
+      content.className = "toast-copy";
+      const copy = document.createElement("div");
+      copy.textContent = message;
+      const actions = document.createElement("div");
+      actions.className = "toast-actions";
+      const yes = document.createElement("button");
+      yes.type = "button";
+      yes.className = "toast-confirm";
+      yes.textContent = confirmLabel;
+      const no = document.createElement("button");
+      no.type = "button";
+      no.textContent = "Cancel";
+      const close = () => { if (item.isConnected) item.remove(); };
+      yes.addEventListener("click", async () => { close(); await onConfirm(); });
+      no.addEventListener("click", close);
+      actions.append(yes, no);
+      content.append(copy, actions);
+      item.append(icon, content);
+      stack.appendChild(item);
+      while (stack.children.length > 4) stack.firstElementChild.remove();
     }
 
     function getFriendlyError(error, fallback = "Something went wrong.") {
@@ -1789,7 +1825,7 @@
         toast("Unlock the admin panel first.", "error");
         return;
       }
-      if (!window.confirm("Delete " + questionText + "? This cannot be undone.")) return;
+      confirmToast("Delete “" + questionText + "”? This cannot be undone.", async () => {
       try {
         await deleteDoc(doc(db, "questions", questionId));
         if (editingQuestionId === questionId) resetQuestionEditor();
@@ -1798,6 +1834,7 @@
       } catch (error) {
         toast(getFriendlyError(error, "Could not delete the question."), "error");
       }
+      });
     };
 
     window.editQuestion = (questionId, data) => {
@@ -1911,10 +1948,25 @@
       return Math.max(5, 12 - streak * 0.5);
     }
 
+    async function discardActiveSavedGameOnLoss() {
+      const saveId = activeSavedGameId;
+      if (!saveId || !currentUser?.emailVerified) return;
+      activeSavedGameId = null; // Prevent this run from ever being saved again after a loss.
+      try {
+        await deleteDoc(doc(db, "users", currentUser.uid, "savedGames", saveId));
+        toast("You lost this saved run, so its saved copy was automatically deleted.", "error", 6500);
+        await refreshSavedGamesButton();
+      } catch (error) {
+        console.error("Could not automatically delete the lost saved run:", error);
+        toast("You lost this run. Its saved copy could not be deleted right now; please delete it from Saved Games.", "error", 8000);
+      }
+    }
+
     function endRunBecauseOfTime() {
       if (questionLocked) return;
       questionLocked = true;
       gamePaused = false;
+      discardActiveSavedGameOnLoss();
       document.getElementById("pause-controls").style.display = "none";
       document.getElementById("pause-game-btn").style.display = "none";
       stopAnswerTimer();
@@ -1977,11 +2029,11 @@
       try {
         const savesRef = collection(db, `users/${currentUser.uid}/savedGames`);
         const existing = await getDocs(savesRef);
-        if (existing.size >= 5) {
+        if (existing.size >= 5 && !activeSavedGameId) {
           toast("You already have 5 saved games. Delete one before saving another.", "error", 6000);
           return;
         }
-        await addDoc(savesRef, {
+        const saveData = {
           streak,
           currentQuestion,
           unusedQuestions,
@@ -1990,7 +2042,13 @@
           questionText: String(currentQuestion?.question || "Saved question").slice(0, 180),
           savedAt: serverTimestamp(),
           version: 1
-        });
+        };
+        if (activeSavedGameId) {
+          await updateDoc(doc(db, "users", currentUser.uid, "savedGames", activeSavedGameId), saveData);
+        } else {
+          const created = await addDoc(savesRef, saveData);
+          activeSavedGameId = created.id;
+        }
         toast("Game saved! Find it in Saved Games on the home screen.", "success", 5000);
         await refreshSavedGamesButton();
       } catch (error) {
@@ -2081,9 +2139,10 @@
 
     window.deleteSavedGame = async (saveId) => {
       if (!currentUser?.emailVerified || !saveId) return;
-      if (!confirm("Delete this saved game? This cannot be undone.")) return;
+      confirmToast("Delete this saved game? This cannot be undone.", async () => {
       try {
         await deleteDoc(doc(db, "users", currentUser.uid, "savedGames", saveId));
+        if (activeSavedGameId === saveId) activeSavedGameId = null;
         toast("Saved game deleted.", "success");
         await renderSavedGames();
         await refreshSavedGamesButton();
@@ -2091,6 +2150,7 @@
         console.error("Could not delete saved game:", error);
         toast(getFriendlyError(error, "Could not delete this saved game."), "error", 7000);
       }
+      });
     };
 
     window.resumeSavedGame = async (saveId) => {
@@ -2105,6 +2165,7 @@
         }
         showView("play");
         stopAnswerTimer();
+        activeSavedGameId = saveId;
         streak = Number(saved.streak) || 0;
         currentQuestion = saved.currentQuestion;
         questionsPool = saved.questionsPool;
@@ -2138,6 +2199,7 @@
       showView("play");
       document.getElementById("guest-mode-note").style.display = isGuest ? "block" : "none";
       stopAnswerTimer();
+      activeSavedGameId = null;
       gamePaused = false;
       pausedRemainingMs = 0;
       document.getElementById("pause-controls").style.display = "none";
@@ -2291,6 +2353,7 @@
         input.style.background = "rgba(52,211,153,.12)";
         await handleCorrectAnswer();
       } else {
+        discardActiveSavedGameOnLoss();
         input.style.borderColor = "var(--danger)";
         input.style.background = "rgba(248,113,113,.12)";
         document.getElementById("game-over-msg").textContent =
@@ -2316,6 +2379,7 @@
         btnEl.classList.add("correct");
         await handleCorrectAnswer();
       } else {
+        discardActiveSavedGameOnLoss();
         btnEl.classList.add("wrong");
         correctIndices.forEach(index => buttons[index]?.classList.add("correct"));
         document.getElementById("game-over-msg").textContent =
