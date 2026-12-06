@@ -339,27 +339,6 @@
       margin-top: 3px;
     }
 
-    .uid-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: rgba(0, 0, 0, 0.35);
-      border: 1px solid var(--border);
-      padding: 8px 12px;
-      border-radius: 10px;
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-bottom: 18px;
-    }
-
-    .uid-bar code {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      color: var(--text);
-    }
-
     /* LEADERBOARD */
     .search-box {
       margin-bottom: 16px;
@@ -444,6 +423,11 @@
       border-radius: 999px;
     }
 
+    .answer-timer { margin: 0 0 18px; }
+    .answer-timer-top { display:flex; justify-content:space-between; gap:12px; color:var(--muted); font-size:.82rem; font-weight:700; margin-bottom:7px; }
+    .timer-track { height:8px; border-radius:999px; overflow:hidden; background:rgba(255,255,255,.09); }
+    .timer-fill { height:100%; width:100%; border-radius:inherit; background:linear-gradient(90deg,#9ce9df,#b6a1ff); transition:width .1s linear, background .2s ease; }
+    .timer-fill.urgent { background:var(--danger); }
     .question-text {
       font-size: 1.25rem;
       font-weight: 700;
@@ -685,6 +669,10 @@
           <button class="btn btn-sm" onclick="showView('home')">Back</button>
           <div class="streak-pill">Streak: <span id="current-streak">0</span></div>
         </div>
+        <div class="answer-timer" id="answer-timer" aria-live="polite">
+          <div class="answer-timer-top"><span>Time left</span><span id="timer-label">12s</span></div>
+          <div class="timer-track"><div class="timer-fill" id="timer-fill"></div></div>
+        </div>
         <div id="game-area">
           <div id="q-type" class="question-type-pill" style="display:none;"></div>
           <p class="question-text" id="q-text">Loading question...</p>
@@ -799,11 +787,6 @@
               <div class="stat-val" id="my-joined">-</div>
               <div class="stat-lbl">Joined</div>
             </div>
-          </div>
-
-          <div class="uid-bar">
-            <span>UID: <code id="my-uid">...</code></span>
-            <button class="btn btn-sm" onclick="copyUID()">Copy</button>
           </div>
 
           <div class="divider"></div>
@@ -967,13 +950,14 @@
         <input type="text" id="admin-opt-3" placeholder="Fourth answer" />
       </div>
       <div class="field">
-        <label>Correct Answer</label>
-        <select id="admin-correct">
-          <option value="0">Option 1</option>
-          <option value="1">Option 2</option>
-          <option value="2">Option 3</option>
-          <option value="3">Option 4</option>
-        </select>
+        <label>Correct answers (select one or more)</label>
+        <div style="display:grid;gap:8px;">
+          <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:500;"><input type="checkbox" class="admin-correct-option" value="0" /> Option 1</label>
+          <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:500;"><input type="checkbox" class="admin-correct-option" value="1" /> Option 2</label>
+          <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:500;"><input type="checkbox" class="admin-correct-option" value="2" /> Option 3</label>
+          <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:500;"><input type="checkbox" class="admin-correct-option" value="3" /> Option 4</label>
+        </div>
+        <p class="answer-hint">Mark every option that should count as correct. The player only needs to choose one of them.</p>
       </div>
       </div>
       <div id="admin-written-fields" style="display:none;">
@@ -1031,11 +1015,15 @@
     let unusedQuestions = [];
     let currentQuestion = null;
     let streak = 0;
+    let answerTimerInterval = null;
+    let answerDeadline = 0;
+    let questionLocked = false;
     let adminPasscodeMode = "verify";
     let adminPasscodeVerified = false;
 
     // Navigation
     window.showView = (name) => {
+      if (name !== "play") stopAnswerTimer();
       document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
       document.getElementById(`view-${name}`).classList.add("active");
     };
@@ -1347,10 +1335,13 @@
 
     async function fetchAllUsersSorted() {
       const snap = await getDocs(query(collection(db, "users"), orderBy("bestStreak", "desc")));
-      allUsersCache = snap.docs.map((d, idx) => ({
-        rank: idx + 1,
-        ...d.data()
-      }));
+      // Only players with a positive best streak belong on the leaderboard.
+      // Rank after filtering so there are no gaps caused by zero-streak profiles.
+      allUsersCache = snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .filter(user => Number.isFinite(Number(user.bestStreak)) && Number(user.bestStreak) > 0)
+        .sort((a, b) => Number(b.bestStreak) - Number(a.bestStreak))
+        .map((user, idx) => ({ ...user, rank: idx + 1 }));
       return allUsersCache;
     }
 
@@ -1359,7 +1350,7 @@
       const users = await fetchAllUsersSorted();
       const userSnap = await getDoc(doc(db, "users", currentUser.uid));
 
-      if (!userSnap.exists()) {
+      if (!userSnap.exists) {
         await setDoc(doc(db, "users", currentUser.uid), {
           uid: currentUser.uid,
           username: "Player",
@@ -1379,7 +1370,6 @@
       document.getElementById("my-streak").textContent = currentUserData.bestStreak || 0;
       document.getElementById("my-rank").textContent = found ? `#${found.rank}` : "#-";
       document.getElementById("my-joined").textContent = formatDate(currentUserData.createdAt);
-      document.getElementById("my-uid").textContent = currentUser.uid;
 
       document.getElementById("edit-username").value = currentUserData.username || "";
       document.getElementById("edit-bio").value = currentUserData.bio || "";
@@ -1392,12 +1382,6 @@
       const panel = document.getElementById("profile-edit-panel");
       const open = panel.classList.toggle("open");
       document.getElementById("edit-profile-toggle").textContent = open ? "Close Editor" : "Edit Profile";
-    };
-
-    window.copyUID = () => {
-      if (!currentUser) return;
-      navigator.clipboard.writeText(currentUser.uid);
-      toast("UID copied to clipboard.", "success");
     };
 
     window.saveProfile = async () => {
@@ -1449,8 +1433,9 @@
 
     function renderLeaderboard(list) {
       const container = document.getElementById("lb-list");
+      list = list.filter(u => Number.isFinite(Number(u.bestStreak)) && Number(u.bestStreak) > 0);
       if (!list.length) {
-        container.innerHTML = `<p style="color:var(--muted); text-align:center; padding:20px;">No players found.</p>`;
+        container.innerHTML = `<p style="color:var(--muted); text-align:center; padding:20px;">No players with a streak yet.</p>`;
         return;
       }
       container.innerHTML = "";
@@ -1629,14 +1614,21 @@
 
       if (answerType === "multiple") {
         const opts = [0, 1, 2, 3].map(i => document.getElementById(`admin-opt-${i}`).value.trim());
-        const correctIndex = parseInt(document.getElementById("admin-correct").value, 10);
+        const correctIndices = [...document.querySelectorAll(".admin-correct-option:checked")]
+          .map(input => Number(input.value));
         if (opts.some(o => !o)) {
           msg.className = "msg err";
           msg.textContent = "Fill out all 4 options.";
           return;
         }
+        if (correctIndices.length === 0) {
+          msg.className = "msg err";
+          msg.textContent = "Select at least one correct answer.";
+          return;
+        }
         questionData.options = opts;
-        questionData.correctIndex = correctIndex;
+        questionData.correctIndices = correctIndices;
+        questionData.correctIndex = correctIndices[0];
       } else {
         const mainAnswer = document.getElementById("admin-written-answer").value.trim();
         const extraAnswers = document.getElementById("admin-alternate-answers").value
@@ -1654,6 +1646,7 @@
         await addDoc(collection(db, "questions"), questionData);
         document.getElementById("admin-q").value = "";
         [0, 1, 2, 3].forEach(i => document.getElementById(`admin-opt-${i}`).value = "");
+        document.querySelectorAll(".admin-correct-option").forEach(input => input.checked = false);
         document.getElementById("admin-written-answer").value = "";
         document.getElementById("admin-alternate-answers").value = "";
         document.getElementById("admin-type").value = "multiple";
@@ -1667,6 +1660,45 @@
     };
 
     // GAME ENGINE & SCORING
+    function stopAnswerTimer() {
+      if (answerTimerInterval) clearInterval(answerTimerInterval);
+      answerTimerInterval = null;
+    }
+
+    function getQuestionTimeLimit() {
+      // Each correct answer slightly reduces the next question's time, down to a 5-second minimum.
+      return Math.max(5, 12 - streak * 0.5);
+    }
+
+    function endRunBecauseOfTime() {
+      if (questionLocked) return;
+      questionLocked = true;
+      stopAnswerTimer();
+      document.querySelectorAll(".option-btn, #written-answer-input, #q-options .btn").forEach(el => el.disabled = true);
+      document.getElementById("game-over-msg").textContent = currentUser
+        ? `Time ran out! Run ended at a streak of ${streak}.`
+        : `Time ran out! Run ended at a streak of ${streak}. Sign in to save your streak to the leaderboard.`;
+      document.getElementById("game-over-box").style.display = "block";
+    }
+
+    function startAnswerTimer() {
+      stopAnswerTimer();
+      questionLocked = false;
+      const limit = getQuestionTimeLimit();
+      answerDeadline = Date.now() + limit * 1000;
+      const label = document.getElementById("timer-label");
+      const fill = document.getElementById("timer-fill");
+      const paint = () => {
+        const remaining = Math.max(0, (answerDeadline - Date.now()) / 1000);
+        label.textContent = `${remaining.toFixed(1)}s`;
+        fill.style.width = `${(remaining / limit) * 100}%`;
+        fill.classList.toggle("urgent", remaining <= 3);
+        if (remaining <= 0) endRunBecauseOfTime();
+      };
+      paint();
+      answerTimerInterval = setInterval(paint, 100);
+    }
+
     const fallbackQuestions = [
       { question: "Which planet has the most moons in our solar system?", options: ["Jupiter", "Saturn", "Uranus", "Neptune"], correctIndex: 1 },
       { question: "What is the chemical symbol for gold?", options: ["Ag", "Gd", "Au", "Go"], correctIndex: 2 },
@@ -1680,6 +1712,7 @@
         return;
       }
       showView("play");
+      stopAnswerTimer();
       streak = 0;
       document.getElementById("current-streak").textContent = "0";
       document.getElementById("game-over-box").style.display = "none";
@@ -1728,6 +1761,7 @@
         hint.textContent = "Capital letters and periods don't matter.";
         optContainer.appendChild(hint);
         input.focus();
+        startAnswerTimer();
       } else {
         typeEl.textContent = "◈ Multiple choice";
         (currentQuestion.options || []).forEach((opt, idx) => {
@@ -1737,6 +1771,7 @@
           btn.onclick = () => handleAnswer(idx, btn);
           optContainer.appendChild(btn);
         });
+        startAnswerTimer();
       }
     }
 
@@ -1749,6 +1784,8 @@
     }
 
     async function handleCorrectAnswer() {
+      stopAnswerTimer();
+      questionLocked = true;
       streak++;
       document.getElementById("current-streak").textContent = streak;
       if (currentUser && currentUserData && streak > (currentUserData.bestStreak || 0)) {
@@ -1760,7 +1797,9 @@
 
     async function handleWrittenAnswer(value, submitBtn) {
       const input = document.getElementById("written-answer-input");
-      if (!input || !currentQuestion) return;
+      if (!input || !currentQuestion || questionLocked) return;
+      questionLocked = true;
+      stopAnswerTimer();
       input.disabled = true;
       submitBtn.disabled = true;
 
@@ -1785,15 +1824,21 @@
     }
 
     async function handleAnswer(selectedIdx, btnEl) {
+      if (questionLocked) return;
+      questionLocked = true;
+      stopAnswerTimer();
       const buttons = document.querySelectorAll(".option-btn");
       buttons.forEach(b => b.disabled = true);
 
-      if (selectedIdx === currentQuestion.correctIndex) {
+      const correctIndices = Array.isArray(currentQuestion.correctIndices)
+        ? currentQuestion.correctIndices
+        : [currentQuestion.correctIndex];
+      if (correctIndices.includes(selectedIdx)) {
         btnEl.classList.add("correct");
         await handleCorrectAnswer();
       } else {
         btnEl.classList.add("wrong");
-        buttons[currentQuestion.correctIndex]?.classList.add("correct");
+        correctIndices.forEach(index => buttons[index]?.classList.add("correct"));
         document.getElementById("game-over-msg").textContent =
           currentUser
             ? `Run ended at a streak of ${streak}.`
