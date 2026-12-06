@@ -655,10 +655,25 @@
         <h1 class="brand-title">Trivia Time<span>They Told</span></h1>
         <div class="menu-stack">
           <button class="btn btn-primary" onclick="startGame()">Play</button>
-          <button id="btn-resume-saved" class="btn" style="display:none;" onclick="resumeSavedGame()">Resume Saved Game</button>
+          <button id="btn-saved-games" class="btn" style="display:none;" onclick="openSavedGames()">Saved Games</button>
           <button class="btn" onclick="openLeaderboard()">Leaderboard</button>
           <button class="btn" onclick="openAccount()">My Profile</button>
           <button id="btn-admin-open" class="btn btn-admin" style="display:none;" onclick="openAdminModal()">Create Question</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SAVED GAMES VIEW -->
+    <section id="view-saved-games" class="view">
+      <div class="panel">
+        <div class="game-hud">
+          <button class="btn btn-sm" onclick="showView('home')">Back</button>
+          <div class="streak-pill">Saved games: <span id="saved-games-count">0</span>/5</div>
+        </div>
+        <h2 style="text-align:center; margin:8px 0 6px;">Your Saved Games</h2>
+        <p class="tiny-note" style="text-align:center; margin:0 0 16px;">Continue a paused run or delete a save you no longer need. Maximum: 5.</p>
+        <div id="saved-games-list" style="display:grid;gap:10px;">
+          <p class="tiny-note">Loading saved games...</p>
         </div>
       </div>
     </section>
@@ -1139,7 +1154,7 @@
       }
 
       currentUser = user || null;
-      document.getElementById("btn-resume-saved").style.display = user ? "inline-flex" : "none";
+      document.getElementById("btn-saved-games").style.display = user ? "inline-flex" : "none";
       if (user) {
         pendingVerificationEmail = "";
         verifySection.style.display = "none";
@@ -1147,8 +1162,10 @@
         profileSection.style.display = "block";
         adminBtn.style.display = user.uid === ADMIN_UID ? "inline-flex" : "none";
         await loadMyProfile();
+        await refreshSavedGamesButton();
       } else {
         currentUserData = null;
+        document.getElementById("btn-saved-games").style.display = "none";
         adminBtn.style.display = "none";
         authSection.style.display = pendingVerificationEmail ? "none" : "block";
         verifySection.style.display = pendingVerificationEmail ? "block" : "none";
@@ -1955,31 +1972,135 @@
     window.savePausedGame = async () => {
       if (!gamePaused) { toast("Pause the game before saving it.", "error"); return; }
       if (!currentUser?.emailVerified) { toast("Sign in with a verified account to save games.", "error"); return; }
+      const saveButton = document.getElementById("save-game-btn");
+      saveButton.disabled = true;
       try {
-        await setDoc(doc(db, "users", currentUser.uid, "savedGames", "active"), {
+        const savesRef = collection(db, `users/${currentUser.uid}/savedGames`);
+        const existing = await getDocs(savesRef);
+        if (existing.size >= 5) {
+          toast("You already have 5 saved games. Delete one before saving another.", "error", 6000);
+          return;
+        }
+        await addDoc(savesRef, {
           streak,
           currentQuestion,
           unusedQuestions,
           questionsPool,
           remainingMs: pausedRemainingMs,
+          questionText: String(currentQuestion?.question || "Saved question").slice(0, 180),
           savedAt: serverTimestamp(),
           version: 1
         });
-        toast("Game saved! You can continue it later from the home screen.", "success", 5000);
+        toast("Game saved! Find it in Saved Games on the home screen.", "success", 5000);
+        await refreshSavedGamesButton();
       } catch (error) {
         console.error("Could not save game:", error);
         toast(getFriendlyError(error, "Could not save your game. Check your Firestore rules."), "error", 7000);
+      } finally {
+        saveButton.disabled = false;
       }
     };
 
-    window.resumeSavedGame = async () => {
+    async function getMySavedGames() {
+      if (!currentUser?.emailVerified) return [];
+      const snap = await getDocs(collection(db, `users/${currentUser.uid}/savedGames`));
+      return snap.docs.map(item => ({ id: item.id, ...item.data() }))
+        .sort((a, b) => {
+          const ta = a.savedAt?.toMillis ? a.savedAt.toMillis() : 0;
+          const tb = b.savedAt?.toMillis ? b.savedAt.toMillis() : 0;
+          return tb - ta;
+        });
+    }
+
+    async function refreshSavedGamesButton() {
+      const button = document.getElementById("btn-saved-games");
+      if (!currentUser?.emailVerified) { button.style.display = "none"; return; }
+      button.style.display = "inline-flex";
+      try {
+        const saves = await getMySavedGames();
+        button.textContent = `Saved Games (${saves.length}/5)`;
+      } catch (error) {
+        console.warn("Could not count saved games:", error);
+        button.textContent = "Saved Games";
+      }
+    }
+
+    window.openSavedGames = async () => {
+      if (!currentUser?.emailVerified) { toast("Sign in to view saved games.", "error"); return; }
+      showView("saved-games");
+      await renderSavedGames();
+    };
+
+    async function renderSavedGames() {
+      const list = document.getElementById("saved-games-list");
+      list.innerHTML = '<p class="tiny-note">Loading saved games...</p>';
+      try {
+        const saves = await getMySavedGames();
+        document.getElementById("saved-games-count").textContent = String(saves.length);
+        const menuButton = document.getElementById("btn-saved-games");
+        menuButton.textContent = `Saved Games (${saves.length}/5)`;
+        if (!saves.length) {
+          list.innerHTML = '<p class="tiny-note" style="text-align:center;padding:18px;">You have no saved games yet. Pause a run and save it to see it here.</p>';
+          return;
+        }
+        list.innerHTML = "";
+        saves.forEach((saved, index) => {
+          const card = document.createElement("div");
+          card.style.cssText = "padding:14px;border:1px solid var(--border);border-radius:15px;background:rgba(255,255,255,.035);display:grid;gap:8px;";
+          const heading = document.createElement("div");
+          heading.style.cssText = "display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;";
+          const title = document.createElement("strong");
+          title.textContent = `Saved Run #${index + 1} · Streak ${Number(saved.streak) || 0}`;
+          const time = document.createElement("span");
+          time.className = "tiny-note";
+          time.textContent = `${((Number(saved.remainingMs) || 0) / 1000).toFixed(1)}s left`;
+          heading.append(title, time);
+          const question = document.createElement("p");
+          question.className = "tiny-note";
+          question.style.margin = "0";
+          question.textContent = saved.questionText || saved.currentQuestion?.question || "Saved question";
+          const actions = document.createElement("div");
+          actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
+          const resume = document.createElement("button");
+          resume.className = "btn btn-primary btn-sm";
+          resume.textContent = "Continue";
+          resume.onclick = () => resumeSavedGame(saved.id);
+          const remove = document.createElement("button");
+          remove.className = "btn btn-sm";
+          remove.textContent = "Delete";
+          remove.onclick = () => deleteSavedGame(saved.id);
+          actions.append(resume, remove);
+          card.append(heading, question, actions);
+          list.appendChild(card);
+        });
+      } catch (error) {
+        console.error("Could not list saved games:", error);
+        list.innerHTML = '<p class="tiny-note">Could not load saved games. Check your connection and Firestore rules.</p>';
+      }
+    }
+
+    window.deleteSavedGame = async (saveId) => {
+      if (!currentUser?.emailVerified || !saveId) return;
+      if (!confirm("Delete this saved game? This cannot be undone.")) return;
+      try {
+        await deleteDoc(doc(db, "users", currentUser.uid, "savedGames", saveId));
+        toast("Saved game deleted.", "success");
+        await renderSavedGames();
+        await refreshSavedGamesButton();
+      } catch (error) {
+        console.error("Could not delete saved game:", error);
+        toast(getFriendlyError(error, "Could not delete this saved game."), "error", 7000);
+      }
+    };
+
+    window.resumeSavedGame = async (saveId) => {
       if (!currentUser?.emailVerified) { toast("Sign in to load a saved game.", "error"); return; }
       try {
-        const snap = await getDoc(doc(db, "users", currentUser.uid, "savedGames", "active"));
-        if (!snapshotExists(snap)) { toast("You don't have a saved game yet.", "info"); return; }
-        const saved = snap.data();
-        if (!saved || !saved.currentQuestion || !Array.isArray(saved.questionsPool) || !Array.isArray(saved.unusedQuestions) || !Number.isFinite(saved.remainingMs) || saved.remainingMs <= 0) {
-          toast("That saved game is incomplete or expired. Start a new game.", "error");
+        const saves = await getMySavedGames();
+        const saved = saves.find(item => item.id === saveId);
+        if (!saved) { toast("That saved game no longer exists.", "error"); await renderSavedGames(); return; }
+        if (!saved.currentQuestion || !Array.isArray(saved.questionsPool) || !Array.isArray(saved.unusedQuestions) || !Number.isFinite(saved.remainingMs) || saved.remainingMs <= 0) {
+          toast("That saved game is incomplete or expired. Delete it and start a new game.", "error");
           return;
         }
         showView("play");
