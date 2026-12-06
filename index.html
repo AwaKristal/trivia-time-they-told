@@ -759,7 +759,7 @@
             <button class="btn btn-sm" onclick="openModal('password-reset-modal')">Forgot Password?</button>
             <button class="btn btn-sm" onclick="openModal('verification-resend-modal')">Resend Verification</button>
           </div>
-          <p class="tiny-note" id="auth-recovery-hint">Password recovery and verification emails open in separate forms.</p>
+          <p class="tiny-note" id="auth-recovery-hint">Your first verification email is sent automatically. You only need to sign in again if you want another copy after signing out.</p>
           <p class="msg err" id="auth-msg"></p>
         </div>
 
@@ -858,7 +858,7 @@
         <h3 class="panel-title" style="font-size:1.45rem;">Resend Verification</h3>
         <button class="btn btn-sm" onclick="closeModal('verification-resend-modal')">Close</button>
       </div>
-      <p class="modal-subtitle">Sign in here temporarily so Firebase can send a fresh verification email. You will be signed out again automatically.</p>
+      <p class="modal-subtitle">The first verification email is sent automatically when you create your account. To request another copy after signing out, enter your account details so Firebase can verify it is your account. You will be signed out again automatically.</p>
       <div class="field">
         <label>Email</label>
         <input type="email" id="resend-email" placeholder="you@example.com" autocomplete="email" />
@@ -994,10 +994,15 @@
 
   <script>
     // Firebase Compatibility SDK (10.8.0)
-    const createUserWithEmailAndPassword = (...args) => auth.createUserWithEmailAndPassword(...args);
-    const signInWithEmailAndPassword = (...args) => auth.signInWithEmailAndPassword(...args);
-    const signOut = (...args) => auth.signOut(...args);
-    const onAuthStateChanged = (...args) => auth.onAuthStateChanged(...args);
+    // Compat SDK methods receive only their actual method arguments.
+    // The auth instance is supplied here once, not forwarded as the email value.
+    const createUserWithEmailAndPassword = (authInstance, email, password) =>
+      authInstance.createUserWithEmailAndPassword(email, password);
+    const signInWithEmailAndPassword = (authInstance, email, password) =>
+      authInstance.signInWithEmailAndPassword(email, password);
+    const signOut = (authInstance) => authInstance.signOut();
+    const onAuthStateChanged = (authInstance, callback) =>
+      authInstance.onAuthStateChanged(callback);
     const doc = (database, ...parts) => database.doc(parts.join("/"));
     const setDoc = (ref, data) => ref.set(data);
     const getDoc = (ref) => ref.get();
