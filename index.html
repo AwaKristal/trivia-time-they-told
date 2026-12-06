@@ -993,16 +993,8 @@
   </div>
 
   <script>
-    // Firebase Compatibility SDK (10.8.0)
-    // Compat SDK methods receive only their actual method arguments.
-    // The auth instance is supplied here once, not forwarded as the email value.
-    const createUserWithEmailAndPassword = (authInstance, email, password) =>
-      authInstance.createUserWithEmailAndPassword(email, password);
-    const signInWithEmailAndPassword = (authInstance, email, password) =>
-      authInstance.signInWithEmailAndPassword(email, password);
-    const signOut = (authInstance) => authInstance.signOut();
-    const onAuthStateChanged = (authInstance, callback) =>
-      authInstance.onAuthStateChanged(callback);
+    // Firebase Compatibility SDK (10.8.0).
+    // Use the compat Auth instance directly to avoid passing an object as the email argument.
     const doc = (database, ...parts) => database.doc(parts.join("/"));
     const setDoc = (ref, data) => ref.set(data);
     const getDoc = (ref) => ref.get();
@@ -1112,7 +1104,7 @@
     let authFlowInProgress = false;
     let pendingVerificationEmail = "";
 
-    onAuthStateChanged(auth, async (user) => {
+    auth.onAuthStateChanged(async (user) => {
       if (registrationInProgress || authFlowInProgress) return;
       const adminBtn = document.getElementById("btn-admin-open");
       const authSection = document.getElementById("auth-section");
@@ -1122,7 +1114,7 @@
       if (user && !user.emailVerified) {
         pendingVerificationEmail = user.email || pendingVerificationEmail;
         currentUser = null;
-        try { await signOut(auth); } catch (error) { console.error("Could not sign out unverified user:", error); }
+        try { await auth.signOut(); } catch (error) { console.error("Could not sign out unverified user:", error); }
         return;
       }
 
@@ -1177,8 +1169,10 @@
 
     // AUTH FORMS: registration, sign-in, password reset, and verification resend.
     window.submitAuth = async () => {
-      const email = document.getElementById("auth-email").value.trim();
-      const pass = document.getElementById("auth-pass").value;
+      const emailInput = document.getElementById("auth-email");
+      const passInput = document.getElementById("auth-pass");
+      const email = String(emailInput?.value ?? "").trim();
+      const pass = String(passInput?.value ?? "");
       const username = document.getElementById("auth-username").value.trim();
       if (!email || !pass) { toast("Enter your email and password first.", "error"); return; }
 
@@ -1193,7 +1187,12 @@
           if (imageInput.files && imageInput.files[0]) pfp = await imageFileToDataUrl(imageInput.files[0]);
 
           registrationInProgress = true;
-          const credential = await createUserWithEmailAndPassword(auth, email, pass);
+          // Compat API signature: auth.createUserWithEmailAndPassword(email, password)
+          // Both arguments are explicitly strings; never pass the auth object as `email`.
+          if (typeof email !== "string" || typeof pass !== "string") {
+            throw new Error("Email and password must be text values.");
+          }
+          const credential = await auth.createUserWithEmailAndPassword(email, pass);
           await setDoc(doc(db, "users", credential.user.uid), {
             uid: credential.user.uid,
             username,
@@ -1204,7 +1203,7 @@
           });
           await credential.user.sendEmailVerification();
           pendingVerificationEmail = email;
-          await signOut(auth); // Firebase signs up by signing in; explicitly end that session.
+          await auth.signOut(); // Firebase signs up by signing in; explicitly end that session.
           registrationInProgress = false;
           authFlowInProgress = false;
           document.getElementById("register-bio").value = "";
@@ -1216,11 +1215,11 @@
           showView("account");
           toast("Account created. Check your inbox to verify your email. You are signed out until you verify it.", "success", 6500);
         } else {
-          const credential = await signInWithEmailAndPassword(auth, email, pass);
+          const credential = await auth.signInWithEmailAndPassword(email, pass);
           await credential.user.reload();
           if (!credential.user.emailVerified) {
             pendingVerificationEmail = credential.user.email || email;
-            await signOut(auth);
+            await auth.signOut();
             authFlowInProgress = false;
             document.getElementById("verify-email-address").textContent = pendingVerificationEmail;
             document.getElementById("auth-section").style.display = "none";
@@ -1238,7 +1237,7 @@
       } catch (error) {
         registrationInProgress = false;
         if (auth.currentUser && auth.currentUser.emailVerified === false) {
-          try { await signOut(auth); } catch (_) {}
+          try { await auth.signOut(); } catch (_) {}
         }
         authFlowInProgress = false;
         toast(getFriendlyError(error), "error", 6000);
@@ -1267,10 +1266,10 @@
       if (!email || !password) { toast("Enter both your email and password.", "error"); return; }
       try {
         authFlowInProgress = true;
-        const credential = await signInWithEmailAndPassword(auth, email, password);
+        const credential = await auth.signInWithEmailAndPassword(email, password);
         await credential.user.reload();
         if (credential.user.emailVerified) {
-          await signOut(auth);
+          await auth.signOut();
           authFlowInProgress = false;
           pendingVerificationEmail = "";
           document.getElementById("auth-section").style.display = "block";
@@ -1281,7 +1280,7 @@
         }
         await credential.user.sendEmailVerification();
         pendingVerificationEmail = email;
-        await signOut(auth);
+        await auth.signOut();
         authFlowInProgress = false;
         closeModal("verification-resend-modal");
         document.getElementById("resend-password").value = "";
@@ -1291,7 +1290,7 @@
         showView("account");
         toast("A new verification email has been sent. You are signed out.", "success");
       } catch (error) {
-        if (auth.currentUser) { try { await signOut(auth); } catch (_) {} }
+        if (auth.currentUser) { try { await auth.signOut(); } catch (_) {} }
         authFlowInProgress = false;
         toast(getFriendlyError(error, "Could not resend the verification email."), "error", 6000);
       }
@@ -1308,7 +1307,7 @@
 
     window.logoutUser = async () => {
       try {
-        await signOut(auth);
+        await auth.signOut();
         currentUser = null;
         currentUserData = null;
         showView("home");
