@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Trivia Time They Told</title>
   <link rel="icon" type="image/png" href="https://i.postimg.cc/8CkynTV4/XD.png">
+  <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -933,32 +934,15 @@
         </select>
       </div>
       <div id="admin-multiple-fields">
-      <div class="field">
-        <label>Option 1</label>
-        <input type="text" id="admin-opt-0" placeholder="First answer" />
-      </div>
-      <div class="field">
-        <label>Option 2</label>
-        <input type="text" id="admin-opt-1" placeholder="Second answer" />
-      </div>
-      <div class="field">
-        <label>Option 3</label>
-        <input type="text" id="admin-opt-2" placeholder="Third answer" />
-      </div>
-      <div class="field">
-        <label>Option 4</label>
-        <input type="text" id="admin-opt-3" placeholder="Fourth answer" />
-      </div>
-      <div class="field">
-        <label>Correct answers (select one or more)</label>
-        <div style="display:grid;gap:8px;">
-          <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:500;"><input type="checkbox" class="admin-correct-option" value="0" /> Option 1</label>
-          <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:500;"><input type="checkbox" class="admin-correct-option" value="1" /> Option 2</label>
-          <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:500;"><input type="checkbox" class="admin-correct-option" value="2" /> Option 3</label>
-          <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:500;"><input type="checkbox" class="admin-correct-option" value="3" /> Option 4</label>
+        <div class="field">
+          <label>Answer options</label>
+          <div id="admin-options-editor" style="display:grid;gap:9px;"></div>
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <button type="button" class="btn btn-sm" id="admin-add-option" onclick="addQuestionOption()">+ Add option</button>
+            <button type="button" class="btn btn-sm" id="admin-remove-option" onclick="removeQuestionOption()">− Remove last</button>
+          </div>
+          <p class="answer-hint">Mark “Correct” right next to each answer. You can use 2 to 10 options.</p>
         </div>
-        <p class="answer-hint">Mark every option that should count as correct. The player only needs to choose one of them.</p>
-      </div>
       </div>
       <div id="admin-written-fields" style="display:none;">
         <div class="field">
@@ -1002,6 +986,7 @@
       measurementId: "G-XN788LRYMP"
     };
 
+    // REPLACE WITH YOUR ADMIN UID AFTER CREATING YOUR ACCOUNT
     const ADMIN_UID = "v2FhGfoPyEh9EFh92U8MmPpPAaJ3";
 
     const app = firebase.initializeApp(firebaseConfig);
@@ -1585,6 +1570,56 @@
     };
 
     // ADMIN QUESTIONS
+    let adminOptionCount = 4;
+
+    function renderAdminOptions(values = [], checked = []) {
+      const editor = document.getElementById("admin-options-editor");
+      if (!editor) return;
+      editor.innerHTML = "";
+      for (let i = 0; i < adminOptionCount; i++) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;gap:10px;";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "admin-option-input";
+        input.placeholder = `Answer option ${i + 1}`;
+        input.value = values[i] || "";
+        input.maxLength = 250;
+        input.style.flex = "1";
+        input.style.minWidth = "0";
+        const label = document.createElement("label");
+        label.style.cssText = "display:flex;align-items:center;gap:5px;white-space:nowrap;text-transform:none;letter-spacing:0;font-weight:600;margin:0;";
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.className = "admin-correct-option";
+        check.value = String(i);
+        check.checked = checked.includes(i);
+        label.append(check, document.createTextNode("Correct"));
+        row.append(input, label);
+        editor.appendChild(row);
+      }
+      document.getElementById("admin-add-option").disabled = adminOptionCount >= 10;
+      document.getElementById("admin-remove-option").disabled = adminOptionCount <= 2;
+    }
+
+    window.addQuestionOption = () => {
+      if (adminOptionCount >= 10) return;
+      const values = [...document.querySelectorAll(".admin-option-input")].map(el => el.value);
+      const checked = [...document.querySelectorAll(".admin-correct-option:checked")].map(el => Number(el.value));
+      adminOptionCount++;
+      renderAdminOptions(values, checked);
+    };
+
+    window.removeQuestionOption = () => {
+      if (adminOptionCount <= 2) return;
+      const values = [...document.querySelectorAll(".admin-option-input")].map(el => el.value);
+      const checked = [...document.querySelectorAll(".admin-correct-option:checked")].map(el => Number(el.value));
+      adminOptionCount--;
+      renderAdminOptions(values.slice(0, adminOptionCount), checked.filter(i => i < adminOptionCount));
+    };
+
+    renderAdminOptions();
+
     window.toggleQuestionType = () => {
       const written = document.getElementById("admin-type").value === "written";
       document.getElementById("admin-multiple-fields").style.display = written ? "none" : "block";
@@ -1626,12 +1661,13 @@
       let questionData = { question: qText, answerType, createdAt: serverTimestamp() };
 
       if (answerType === "multiple") {
-        const opts = [0, 1, 2, 3].map(i => document.getElementById(`admin-opt-${i}`).value.trim());
+        const optionInputs = [...document.querySelectorAll(".admin-option-input")];
+        const opts = optionInputs.map(input => input.value.trim());
         const correctIndices = [...document.querySelectorAll(".admin-correct-option:checked")]
           .map(input => Number(input.value));
-        if (opts.some(o => !o)) {
+        if (opts.length < 2 || opts.length > 10 || opts.some(o => !o)) {
           msg.className = "msg err";
-          msg.textContent = "Fill out all 4 options.";
+          msg.textContent = "Fill out every option (between 2 and 10).";
           return;
         }
         if (correctIndices.length === 0) {
@@ -1658,8 +1694,8 @@
       try {
         await addDoc(collection(db, "questions"), questionData);
         document.getElementById("admin-q").value = "";
-        [0, 1, 2, 3].forEach(i => document.getElementById(`admin-opt-${i}`).value = "");
-        document.querySelectorAll(".admin-correct-option").forEach(input => input.checked = false);
+        adminOptionCount = 4;
+        renderAdminOptions();
         document.getElementById("admin-written-answer").value = "";
         document.getElementById("admin-alternate-answers").value = "";
         document.getElementById("admin-type").value = "multiple";
@@ -1819,10 +1855,14 @@
         currentUserData.bestStreak = streak;
         try {
           await updateDoc(doc(db, "users", currentUser.uid), { bestStreak: streak });
+          currentUserData.bestStreak = streak;
         } catch (error) {
           currentUserData.bestStreak = previousBest;
-          console.error("Could not save best streak:", error);
-          toast("Your answer counted, but the streak could not be saved. Check Firestore permissions.", "error", 5000);
+          console.error("Could not save best streak to users/" + currentUser.uid, error);
+          const reason = error?.code === "permission-denied"
+            ? "Firestore denied the bestStreak update. Publish the updated rules and make sure this account is email-verified."
+            : (error?.message || "Unknown Firebase error.");
+          toast("Your answer counted, but Firebase could not save the streak: " + reason, "error", 7000);
         }
       }
       setTimeout(() => {
