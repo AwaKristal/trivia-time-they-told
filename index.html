@@ -986,6 +986,8 @@
     const collection = (database, path) => database.collection(path);
     const addDoc = (col, data) => col.add(data);
     const getDocs = (queryRef) => queryRef.get();
+    // Accept both Firebase Compat snapshots (exists boolean) and Modular snapshots (exists() method).
+    const snapshotExists = (snap) => typeof snap?.exists === "function" ? snap.exists() : Boolean(snap?.exists);
     const orderBy = (field, direction) => ({ __orderBy: field, direction });
     const query = (col, ...constraints) => constraints.reduce((q, c) => c.__orderBy ? q.orderBy(c.__orderBy, c.direction) : q, col);
     const serverTimestamp = () => firebase.firestore.FieldValue.serverTimestamp();
@@ -1349,7 +1351,7 @@
       const users = await fetchAllUsersSorted();
       const userSnap = await getDoc(doc(db, "users", currentUser.uid));
 
-      if (!userSnap.exists) {
+      if (!snapshotExists(userSnap)) {
         await setDoc(doc(db, "users", currentUser.uid), {
           uid: currentUser.uid,
           username: "Player",
@@ -1362,7 +1364,7 @@
       }
 
       currentUserData = userSnap.data();
-      const found = users.find(u => u.uid === currentUser.uid);
+      const found = users.find(u => u.uid === currentUser.uid || u.id === currentUser.uid);
 
       document.getElementById("my-username").textContent = currentUserData.username;
       document.getElementById("my-bio").textContent = currentUserData.bio || "No bio yet.";
@@ -1418,8 +1420,15 @@
     window.openLeaderboard = async () => {
       showView("leaderboard");
       document.getElementById("lb-search").value = "";
-      await fetchAllUsersSorted();
-      renderLeaderboard(allUsersCache);
+      const container = document.getElementById("lb-list");
+      container.textContent = "Loading...";
+      try {
+        await fetchAllUsersSorted();
+        renderLeaderboard(allUsersCache);
+      } catch (error) {
+        container.textContent = "Could not load the leaderboard. Check your connection and Firestore permissions.";
+        toast(getFriendlyError(error, "Could not load the leaderboard."), "error");
+      }
     };
 
     window.filterLeaderboard = () => {
@@ -1546,7 +1555,7 @@
         const entered = document.getElementById("admin-passcode-enter").value;
         if (!entered) { toast("Enter your admin passcode.", "error"); return; }
         const profileSnap = await getDoc(profileRef);
-        if (!profileSnap.exists()) throw new Error("Your Firestore profile could not be found.");
+        if (!snapshotExists(profileSnap)) throw new Error("Your Firestore profile could not be found.");
         const profile = profileSnap.data();
         if (!profile.adminPasscodeSalt || !profile.adminPasscodeHash) {
           showAdminPasscodeDialog("setup");
@@ -1584,7 +1593,7 @@
       }
       try {
         const profileSnap = await getDoc(doc(db, "users", currentUser.uid));
-        if (!profileSnap.exists()) throw new Error("Your Firestore profile could not be found.");
+        if (!snapshotExists(profileSnap)) throw new Error("Your Firestore profile could not be found.");
         const profile = profileSnap.data();
         currentUserData = { ...(currentUserData || {}), ...profile };
         showAdminPasscodeDialog(profile.adminPasscodeSalt && profile.adminPasscodeHash ? "verify" : "setup");
@@ -1718,13 +1727,26 @@
       document.getElementById("q-text").textContent = "Loading...";
       document.getElementById("q-options").innerHTML = "";
 
-      const snap = await getDocs(collection(db, "questions"));
-      questionsPool = snap.empty
-        ? [...fallbackQuestions]
-        : snap.docs.map(d => d.data());
-
-      unusedQuestions = [...questionsPool];
-      nextQuestion();
+      try {
+        const snap = await getDocs(collection(db, "questions"));
+        const loaded = snap.docs
+          .map(d => ({ id: d.id, ...d.data() }))
+          .filter(q => typeof q.question === "string" && q.question.trim())
+          .filter(q => q.answerType === "written"
+            ? Boolean(q.correctAnswer || q.answer || (Array.isArray(q.acceptedAnswers) && q.acceptedAnswers.length))
+            : Array.isArray(q.options) && q.options.length >= 2
+              && (Array.isArray(q.correctIndices) ? q.correctIndices.length > 0 : Number.isInteger(q.correctIndex)));
+        questionsPool = loaded.length ? loaded : [...fallbackQuestions];
+        if (!loaded.length && !snap.empty) toast("No valid questions were found. Using the built-in sample questions.", "info");
+        unusedQuestions = [...questionsPool];
+        nextQuestion();
+      } catch (error) {
+        console.error("Could not load questions:", error);
+        questionsPool = [...fallbackQuestions];
+        unusedQuestions = [...questionsPool];
+        toast("Could not load online questions. Using sample questions instead.", "error", 5500);
+        nextQuestion();
+      }
     };
 
     function nextQuestion() {
@@ -1787,11 +1809,20 @@
       questionLocked = true;
       streak++;
       document.getElementById("current-streak").textContent = streak;
-      if (currentUser && currentUserData && streak > (currentUserData.bestStreak || 0)) {
+      if (currentUser && currentUserData && streak > (Number(currentUserData.bestStreak) || 0)) {
+        const previousBest = Number(currentUserData.bestStreak) || 0;
         currentUserData.bestStreak = streak;
-        await updateDoc(doc(db, "users", currentUser.uid), { bestStreak: streak });
+        try {
+          await updateDoc(doc(db, "users", currentUser.uid), { bestStreak: streak });
+        } catch (error) {
+          currentUserData.bestStreak = previousBest;
+          console.error("Could not save best streak:", error);
+          toast("Your answer counted, but the streak could not be saved. Check Firestore permissions.", "error", 5000);
+        }
       }
-      setTimeout(() => nextQuestion(), 650);
+      setTimeout(() => {
+        if (document.getElementById("view-play")?.classList.contains("active")) nextQuestion();
+      }, 650);
     }
 
     async function handleWrittenAnswer(value, submitBtn) {
