@@ -4,22 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Trivia Time They Told</title>
+  <link rel="icon" type="image/png" href="https://i.postimg.cc/8CkynTV4/XD.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://www.google.com/recaptcha/api.js?onload=onRecaptchaLoad&render=explicit" async defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-functions-compat.js"></script>
   <style>
     :root {
-      --bg: #070709;
-      --surface: rgba(20, 20, 25, 0.72);
-      --surface-solid: #111116;
-      --surface-hover: #191922;
+      --bg: #090914;
+      --surface: rgba(24, 23, 39, 0.78);
+      --surface-solid: #151426;
+      --surface-hover: #24223a;
       --border: rgba(255, 255, 255, 0.08);
       --border-strong: rgba(255, 255, 255, 0.16);
       --text: #f5f5f7;
       --muted: #8e8e9a;
-      --accent: #ffffff;
-      --accent-text: #070709;
+      --accent: #c9b9ff;
+      --accent-text: #171226;
       --gold: #f5c451;
       --success: #34d399;
       --danger: #f87171;
@@ -41,8 +45,9 @@
       flex-direction: column;
       overflow-x: hidden;
       background-image:
-        radial-gradient(circle at 50% -10%, rgba(120, 119, 198, 0.18), transparent 55%),
-        radial-gradient(circle at 85% 90%, rgba(245, 196, 81, 0.06), transparent 45%);
+        radial-gradient(ellipse at 15% 0%, rgba(144, 111, 255, 0.22), transparent 42%),
+        radial-gradient(ellipse at 90% 80%, rgba(63, 205, 190, 0.10), transparent 42%),
+        linear-gradient(145deg, #090914 0%, #111020 55%, #0a101b 100%);
     }
 
     /* Subtle grid texture */
@@ -547,18 +552,95 @@
     .msg.err { color: var(--danger); }
     .msg.ok { color: var(--success); }
 
-    .recaptcha-wrap {
-      margin: 14px 0;
-      display: flex;
-      justify-content: center;
-      transform: scale(0.95);
-      transform-origin: center;
-    }
 
     .divider {
       height: 1px;
       background: var(--border);
       margin: 18px 0;
+    }
+
+    /* Extra polish */
+    .panel {
+      background: linear-gradient(145deg, rgba(26, 26, 35, .92), rgba(13, 13, 18, .88));
+      border-color: rgba(255,255,255,.11);
+      box-shadow: 0 28px 80px rgba(0,0,0,.58), inset 0 1px 0 rgba(255,255,255,.045);
+    }
+    .brand-title {
+      filter: drop-shadow(0 12px 34px rgba(170,160,255,.13));
+    }
+    .btn, .option-btn, .lb-row, input, textarea, select {
+      transition: border-color .18s ease, background .18s ease, transform .18s ease, box-shadow .18s ease;
+    }
+    .btn:focus-visible, .option-btn:focus-visible, .lb-row:focus-visible,
+    input:focus-visible, textarea:focus-visible, select:focus-visible {
+      outline: 2px solid rgba(190,180,255,.8);
+      outline-offset: 3px;
+    }
+    input:focus, textarea:focus, select:focus {
+      border-color: rgba(190,180,255,.65);
+      box-shadow: 0 0 0 3px rgba(160,145,255,.10);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #fff 0%, #d9d5ff 100%);
+      box-shadow: 0 12px 34px -13px rgba(185,175,255,.55);
+    }
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 38px -13px rgba(185,175,255,.65);
+    }
+    .answer-input {
+      font-size: 1rem !important;
+      padding: 16px !important;
+      border-radius: 14px !important;
+    }
+    .answer-hint {
+      color: var(--muted);
+      font-size: .8rem;
+      margin-top: 9px;
+      line-height: 1.5;
+    }
+    .question-type-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: .7rem;
+      font-weight: 800;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+      color: #c7c0ff;
+      background: rgba(160,145,255,.11);
+      border: 1px solid rgba(160,145,255,.22);
+      border-radius: 999px;
+      padding: 6px 10px;
+      margin-bottom: 13px;
+    }
+    .lb-row:active { transform: scale(.99); }
+    .home-wrap { padding: 52px 0; }
+    .brand-title { font-size: clamp(3.8rem, 10vw, 6.4rem); margin-bottom: 34px; }
+    .menu-stack { max-width: 340px; gap: 13px; }
+    .btn { border-radius: 15px; }
+    .btn-primary { color: #171226; background: linear-gradient(120deg,#e9ddff,#b6a1ff 55%,#9ce9df); border: 0; }
+    .panel { border-radius: 24px; }
+    .field input[type="file"] { width:100%; color:var(--muted); font:inherit; font-size:.84rem; }
+    .field input[type="file"]::file-selector-button { border:1px solid var(--border-strong); border-radius:9px; padding:8px 11px; margin-right:10px; color:var(--text); background:rgba(255,255,255,.07); font:inherit; cursor:pointer; }
+    .auth-actions { display:flex; flex-wrap:wrap; gap:9px; margin-top:12px; }
+    .auth-actions .btn { flex:1 1 180px; }
+    .verify-card { padding:18px; margin-top:10px; border:1px solid rgba(185,169,255,.22); border-radius:16px; background:rgba(160,140,255,.07); }
+    .verify-card h3 { margin-bottom:7px; }
+    .verify-card p { color:var(--muted); font-size:.88rem; line-height:1.55; margin-bottom:14px; }
+    .profile-edit { display:none; margin-top:16px; padding:17px; border-radius:16px; background:rgba(255,255,255,.035); border:1px solid var(--border); }
+    .profile-edit.open { display:block; animation:fadeUp .2s ease; }
+    .section-kicker { color:#bfb2ff; font-size:.72rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; margin-bottom:7px; }
+    .profile-actions { display:flex; gap:10px; margin-top:15px; }
+    .profile-actions .btn:first-child { flex:1; }
+    .tiny-note { color:var(--muted); font-size:.76rem; line-height:1.5; margin-top:6px; }
+    @media (max-width:520px) { .home-wrap { padding:28px 0; } .profile-actions { flex-direction:column; } }
+    @media (max-width: 520px) {
+      main { padding: 14px; }
+      .panel { padding: 19px; }
+      .brand-title { margin-bottom: 30px; }
+      .stats-grid { gap: 7px; }
+      .stat-box { padding: 10px 6px; }
     }
   </style>
 </head>
@@ -585,6 +667,7 @@
           <div class="streak-pill">Streak: <span id="current-streak">0</span></div>
         </div>
         <div id="game-area">
+          <div id="q-type" class="question-type-pill" style="display:none;"></div>
           <p class="question-text" id="q-text">Loading question...</p>
           <div class="options-list" id="q-options"></div>
           <div id="game-over-box" style="display:none; margin-top:20px; text-align:center;">
@@ -626,9 +709,20 @@
             <button class="tab-btn" id="tab-register" onclick="switchAuthMode('register')">Create Account</button>
           </div>
 
-          <div class="field" id="field-username" style="display:none;">
-            <label>Username</label>
-            <input type="text" id="auth-username" maxlength="24" placeholder="player_one" />
+          <div id="register-fields" style="display:none;">
+            <div class="field">
+              <label>Username</label>
+              <input type="text" id="auth-username" maxlength="24" placeholder="Choose your username" autocomplete="username" />
+            </div>
+            <div class="field">
+              <label>Bio <span style="font-weight:400;text-transform:none;letter-spacing:0;">(optional, max 160 characters)</span></label>
+              <textarea id="register-bio" maxlength="160" placeholder="A little about you..."></textarea>
+            </div>
+            <div class="field">
+              <label>Profile picture <span style="font-weight:400;text-transform:none;letter-spacing:0;">(optional, max 1 MB)</span></label>
+              <input type="file" id="register-pfp" accept="image/png,image/jpeg,image/webp,image/gif" />
+              <p class="tiny-note">PNG, JPG, WEBP or GIF. The image is resized and compressed before saving.</p>
+            </div>
           </div>
 
           <div class="field">
@@ -641,12 +735,27 @@
             <input type="password" id="auth-pass" placeholder="••••••••" />
           </div>
 
-          <div class="recaptcha-wrap">
-            <div id="recaptcha-container"></div>
-          </div>
-
           <button class="btn btn-primary" style="width:100%;" id="auth-submit-btn" onclick="submitAuth()">Sign In</button>
+          <div class="auth-actions" id="auth-recovery-actions">
+            <button class="btn btn-sm" onclick="resetPassword()">Reset Password</button>
+            <button class="btn btn-sm" onclick="resendVerificationFromLogin()">Resend Verification Email</button>
+          </div>
+          <p class="tiny-note" id="auth-recovery-hint">Enter your email above first. Verification resend also requires your password.</p>
           <p class="msg err" id="auth-msg"></p>
+        </div>
+
+        <div id="verification-section" style="display:none;">
+          <div class="verify-card">
+            <div class="section-kicker">One more step</div>
+            <h3>Verify your email</h3>
+            <p>We sent a verification link to <strong id="verify-email-address"></strong>. Open that email and click the link before playing. If it is missing, check your spam folder or resend it below.</p>
+            <div class="auth-actions">
+              <button class="btn btn-primary" onclick="resendVerificationEmail()">Resend Verification Email</button>
+              <button class="btn" onclick="refreshVerificationStatus()">I Verified My Email</button>
+              <button class="btn btn-danger" onclick="logoutUser()">Sign Out</button>
+            </div>
+            <p class="msg" id="verify-msg"></p>
+          </div>
         </div>
 
         <!-- PROFILE DASHBOARD -->
@@ -680,25 +789,25 @@
           </div>
 
           <div class="divider"></div>
-
-          <div class="field">
-            <label>Username</label>
-            <input type="text" id="edit-username" maxlength="24" />
-          </div>
-
-          <div class="field">
-            <label>Bio (Max 160 chars)</label>
-            <textarea id="edit-bio" maxlength="160" placeholder="Write something about yourself..."></textarea>
-          </div>
-
-          <div class="field">
-            <label>Profile Picture (Max 1MB)</label>
-            <input type="file" id="edit-pfp" accept="image/*" />
-          </div>
-
-          <div style="display:flex; gap:10px; margin-top:16px;">
-            <button class="btn btn-primary" style="flex:1;" onclick="saveProfile()">Save Changes</button>
+          <div class="profile-actions">
+            <button class="btn btn-primary" onclick="toggleEditProfile()" id="edit-profile-toggle">Edit Profile</button>
             <button class="btn btn-danger" onclick="logoutUser()">Sign Out</button>
+          </div>
+          <div class="profile-edit" id="profile-edit-panel">
+            <div class="section-kicker">Personalize your account</div>
+            <div class="field">
+              <label>Username</label>
+              <input type="text" id="edit-username" maxlength="24" />
+            </div>
+            <div class="field">
+              <label>Bio (Max 160 chars)</label>
+              <textarea id="edit-bio" maxlength="160" placeholder="Write something about yourself..."></textarea>
+            </div>
+            <div class="field">
+              <label>Profile Picture (Max 1MB)</label>
+              <input type="file" id="edit-pfp" accept="image/png,image/jpeg,image/webp,image/gif" />
+            </div>
+            <button class="btn btn-primary" style="width:100%;" onclick="saveProfile()">Save Changes</button>
           </div>
           <p class="msg" id="profile-msg"></p>
         </div>
@@ -749,6 +858,14 @@
         <input type="text" id="admin-q" placeholder="Enter trivia question..." />
       </div>
       <div class="field">
+        <label>Answer type</label>
+        <select id="admin-type" onchange="toggleQuestionType()">
+          <option value="multiple">Multiple choice</option>
+          <option value="written">Written answer</option>
+        </select>
+      </div>
+      <div id="admin-multiple-fields">
+      <div class="field">
         <label>Option 1</label>
         <input type="text" id="admin-opt-0" placeholder="First answer" />
       </div>
@@ -773,33 +890,39 @@
           <option value="3">Option 4</option>
         </select>
       </div>
+      </div>
+      <div id="admin-written-fields" style="display:none;">
+        <div class="field">
+          <label>Correct answer</label>
+          <input type="text" id="admin-written-answer" placeholder="The main correct answer" />
+        </div>
+        <div class="field">
+          <label>Also accept these answers (optional)</label>
+          <textarea id="admin-alternate-answers" placeholder="One accepted answer per line&#10;Example: alternate spelling&#10;another valid name"></textarea>
+          <p class="answer-hint">Add as many valid alternatives as you want. Capitalization and periods will be ignored when checking answers.</p>
+        </div>
+      </div>
       <button class="btn btn-primary" style="width:100%;" onclick="createQuestion()">Publish Question</button>
       <p class="msg" id="admin-msg"></p>
     </div>
   </div>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import {
-      getAuth,
-      createUserWithEmailAndPassword,
-      signInWithEmailAndPassword,
-      signOut,
-      onAuthStateChanged
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import {
-      getFirestore,
-      doc,
-      setDoc,
-      getDoc,
-      updateDoc,
-      collection,
-      addDoc,
-      getDocs,
-      query,
-      orderBy,
-      serverTimestamp
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  <script>
+    // Firebase Compatibility SDK (10.8.0)
+    const createUserWithEmailAndPassword = (...args) => auth.createUserWithEmailAndPassword(...args);
+    const signInWithEmailAndPassword = (...args) => auth.signInWithEmailAndPassword(...args);
+    const signOut = (...args) => auth.signOut(...args);
+    const onAuthStateChanged = (...args) => auth.onAuthStateChanged(...args);
+    const doc = (database, ...parts) => database.doc(parts.join("/"));
+    const setDoc = (ref, data) => ref.set(data);
+    const getDoc = (ref) => ref.get();
+    const updateDoc = (ref, data) => ref.update(data);
+    const collection = (database, path) => database.collection(path);
+    const addDoc = (col, data) => col.add(data);
+    const getDocs = (queryRef) => queryRef.get();
+    const orderBy = (field, direction) => ({ __orderBy: field, direction });
+    const query = (col, ...constraints) => constraints.reduce((q, c) => c.__orderBy ? q.orderBy(c.__orderBy, c.direction) : q, col);
+    const serverTimestamp = () => firebase.firestore.FieldValue.serverTimestamp();
 
     const firebaseConfig = {
       apiKey: "AIzaSyCnZsfHdv3bDufBcc68kYf33JlV78md-vU",
@@ -813,32 +936,19 @@
 
     // REPLACE WITH YOUR ADMIN UID AFTER CREATING YOUR ACCOUNT
     const ADMIN_UID = "PASTE_YOUR_ADMIN_UID_HERE";
-    const RECAPTCHA_SITE_KEY = "6Lex8BMuAAAAAPx6P5c7RwFUNi_9dpZPX0hw_Il9";
 
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
+    const app = firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
 
     let currentUser = null;
     let currentUserData = null;
     let authMode = "login";
-    let recaptchaWidgetId = null;
     let allUsersCache = [];
     let questionsPool = [];
     let unusedQuestions = [];
     let currentQuestion = null;
     let streak = 0;
-
-    // reCAPTCHA init
-    window.onRecaptchaLoad = () => {
-      const container = document.getElementById("recaptcha-container");
-      if (container && recaptchaWidgetId === null) {
-        recaptchaWidgetId = grecaptcha.render("recaptcha-container", {
-          sitekey: RECAPTCHA_SITE_KEY,
-          theme: "dark"
-        });
-      }
-    };
 
     // Navigation
     window.showView = (name) => {
@@ -850,21 +960,32 @@
       document.getElementById(id).classList.remove("open");
     };
 
-    // Auth state listener
+    // Auth state listener. Unverified users cannot enter the game/profile yet.
     onAuthStateChanged(auth, async (user) => {
       currentUser = user;
       const adminBtn = document.getElementById("btn-admin-open");
+      const authSection = document.getElementById("auth-section");
+      const verifySection = document.getElementById("verification-section");
+      const profileSection = document.getElementById("profile-section");
 
-      if (user) {
+      if (user && !user.emailVerified) {
+        adminBtn.style.display = "none";
+        authSection.style.display = "none";
+        profileSection.style.display = "none";
+        verifySection.style.display = "block";
+        document.getElementById("verify-email-address").textContent = user.email || "your email";
+      } else if (user) {
+        verifySection.style.display = "none";
         adminBtn.style.display = user.uid === ADMIN_UID ? "inline-flex" : "none";
-        document.getElementById("auth-section").style.display = "none";
-        document.getElementById("profile-section").style.display = "block";
+        authSection.style.display = "none";
+        profileSection.style.display = "block";
         await loadMyProfile();
       } else {
         currentUserData = null;
         adminBtn.style.display = "none";
-        document.getElementById("auth-section").style.display = "block";
-        document.getElementById("profile-section").style.display = "none";
+        verifySection.style.display = "none";
+        authSection.style.display = "block";
+        profileSection.style.display = "none";
       }
     });
 
@@ -872,55 +993,123 @@
       authMode = mode;
       document.getElementById("tab-login").classList.toggle("active", mode === "login");
       document.getElementById("tab-register").classList.toggle("active", mode === "register");
-      document.getElementById("field-username").style.display = mode === "register" ? "block" : "none";
+      document.getElementById("register-fields").style.display = mode === "register" ? "block" : "none";
       document.getElementById("auth-submit-btn").textContent = mode === "login" ? "Sign In" : "Create Account";
+      document.getElementById("auth-recovery-actions").style.display = mode === "login" ? "flex" : "none";
+      document.getElementById("auth-recovery-hint").style.display = mode === "login" ? "block" : "none";
       document.getElementById("auth-msg").textContent = "";
     };
+
+    async function imageFileToDataUrl(file, maxBytes = 680000) {
+      if (!file || !file.type.startsWith("image/")) throw new Error("Choose a valid image file.");
+      if (file.size > 1048576) throw new Error("Profile picture must be 1MB or smaller.");
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close?.();
+      for (let quality = 0.86; quality >= 0.42; quality -= 0.08) {
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
+        if (Math.ceil((dataUrl.length - 22) * 0.75) <= maxBytes) return dataUrl;
+      }
+      throw new Error("That image could not be compressed enough. Please choose a smaller image.");
+    }
 
     window.submitAuth = async () => {
       const msg = document.getElementById("auth-msg");
       msg.className = "msg err";
       msg.textContent = "";
-
       const email = document.getElementById("auth-email").value.trim();
       const pass = document.getElementById("auth-pass").value;
       const username = document.getElementById("auth-username").value.trim();
-
-      if (!email || !pass) {
-        msg.textContent = "Please fill in email and password.";
-        return;
-      }
-
-      if (window.grecaptcha && recaptchaWidgetId !== null) {
-        const token = grecaptcha.getResponse(recaptchaWidgetId);
-        if (!token) {
-          msg.textContent = "Please complete the reCAPTCHA check.";
-          return;
-        }
-      }
+      if (!email || !pass) { msg.textContent = "Please fill in email and password."; return; }
 
       try {
         if (authMode === "register") {
-          if (!username || username.length < 3) {
-            msg.textContent = "Username must be at least 3 characters.";
-            return;
-          }
+          if (!username || username.length < 3) { msg.textContent = "Username must be at least 3 characters."; return; }
+          if (pass.length < 6) { msg.textContent = "Password must be at least 6 characters."; return; }
+          const bio = document.getElementById("register-bio").value.trim();
+          const imageInput = document.getElementById("register-pfp");
+          let pfp = "";
+          if (imageInput.files && imageInput.files[0]) pfp = await imageFileToDataUrl(imageInput.files[0]);
           const cred = await createUserWithEmailAndPassword(auth, email, pass);
           await setDoc(doc(db, "users", cred.user.uid), {
-            uid: cred.user.uid,
-            username,
-            bio: "",
-            pfp: "",
-            bestStreak: 0,
-            createdAt: serverTimestamp()
+            uid: cred.user.uid, username, bio, pfp, bestStreak: 0, createdAt: serverTimestamp()
           });
+          await cred.user.sendEmailVerification();
+          msg.className = "msg ok";
+          msg.textContent = "Account created! A verification email was sent. Verify your email to unlock the game.";
+          document.getElementById("register-bio").value = "";
+          document.getElementById("register-pfp").value = "";
         } else {
-          await signInWithEmailAndPassword(auth, email, pass);
+          const cred = await signInWithEmailAndPassword(auth, email, pass);
+          if (!cred.user.emailVerified) {
+            document.getElementById("verify-email-address").textContent = cred.user.email || email;
+            document.getElementById("verification-section").style.display = "block";
+          }
         }
-        if (window.grecaptcha && recaptchaWidgetId !== null) grecaptcha.reset(recaptchaWidgetId);
       } catch (err) {
-        msg.textContent = err.message.replace("Firebase: ", "");
+        msg.textContent = (err.message || "Something went wrong.").replace("Firebase: ", "");
       }
+    };
+
+    window.resetPassword = async () => {
+      const email = document.getElementById("auth-email").value.trim();
+      const msg = document.getElementById("auth-msg");
+      if (!email) { msg.className = "msg err"; msg.textContent = "Enter your email first to receive a password reset link."; return; }
+      try {
+        await auth.sendPasswordResetEmail(email);
+        msg.className = "msg ok";
+        msg.textContent = "Password reset email sent. Check your inbox and spam folder.";
+      } catch (err) { msg.className = "msg err"; msg.textContent = (err.message || "Could not send reset email.").replace("Firebase: ", ""); }
+    };
+
+    window.resendVerificationFromLogin = async () => {
+      const email = document.getElementById("auth-email").value.trim();
+      const pass = document.getElementById("auth-pass").value;
+      const msg = document.getElementById("auth-msg");
+      if (!email || !pass) { msg.className = "msg err"; msg.textContent = "Enter your email and password first to resend verification."; return; }
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, pass);
+        if (cred.user.emailVerified) { msg.className = "msg ok"; msg.textContent = "This email is already verified. You can sign in normally."; return; }
+        await cred.user.sendEmailVerification();
+        msg.className = "msg ok";
+        msg.textContent = "A new verification email was sent. Check your inbox and spam folder.";
+      } catch (err) { msg.className = "msg err"; msg.textContent = (err.message || "Could not resend verification email.").replace("Firebase: ", ""); }
+    };
+
+    window.resendVerificationEmail = async () => {
+      const msg = document.getElementById("verify-msg");
+      try {
+        if (!currentUser) throw new Error("Please sign in again first.");
+        await currentUser.sendEmailVerification();
+        msg.className = "msg ok";
+        msg.textContent = "Verification email sent again. Check your inbox and spam folder.";
+      } catch (err) { msg.className = "msg err"; msg.textContent = (err.message || "Could not send email.").replace("Firebase: ", ""); }
+    };
+
+    window.refreshVerificationStatus = async () => {
+      const msg = document.getElementById("verify-msg");
+      try {
+        if (!currentUser) throw new Error("Please sign in again.");
+        await currentUser.reload();
+        await auth.currentUser.getIdToken(true);
+        if (auth.currentUser.emailVerified) {
+          currentUser = auth.currentUser;
+          msg.className = "msg ok";
+          msg.textContent = "Email verified! Loading your profile...";
+          document.getElementById("verification-section").style.display = "none";
+          document.getElementById("profile-section").style.display = "block";
+          document.getElementById("btn-admin-open").style.display = currentUser.uid === ADMIN_UID ? "inline-flex" : "none";
+          await loadMyProfile();
+        } else {
+          msg.className = "msg err";
+          msg.textContent = "Firebase has not detected verification yet. Open the link in your email, then try again.";
+        }
+      } catch (err) { msg.className = "msg err"; msg.textContent = (err.message || "Could not check verification.").replace("Firebase: ", ""); }
     };
 
     window.logoutUser = async () => {
@@ -930,7 +1119,7 @@
 
     window.openAccount = async () => {
       showView("account");
-      if (currentUser) await loadMyProfile();
+      if (currentUser?.emailVerified) await loadMyProfile();
     };
 
     function formatDate(ts) {
@@ -964,7 +1153,7 @@
       if (!userSnap.exists()) {
         await setDoc(doc(db, "users", currentUser.uid), {
           uid: currentUser.uid,
-          username: currentUser.email.split("@")[0],
+          username: "Player",
           bio: "",
           pfp: "",
           bestStreak: 0,
@@ -985,8 +1174,16 @@
 
       document.getElementById("edit-username").value = currentUserData.username || "";
       document.getElementById("edit-bio").value = currentUserData.bio || "";
+      document.getElementById("profile-edit-panel").classList.remove("open");
+      document.getElementById("edit-profile-toggle").textContent = "Edit Profile";
       renderAvatar(document.getElementById("my-avatar"), currentUserData.pfp, currentUserData.username);
     }
+
+    window.toggleEditProfile = () => {
+      const panel = document.getElementById("profile-edit-panel");
+      const open = panel.classList.toggle("open");
+      document.getElementById("edit-profile-toggle").textContent = open ? "Close Editor" : "Edit Profile";
+    };
 
     window.copyUID = () => {
       if (!currentUser) return;
@@ -1014,22 +1211,11 @@
 
       let pfpDataUrl = currentUserData?.pfp || "";
 
-      if (fileInput.files && fileInput.files[0]) {
-        const file = fileInput.files[0];
-        if (file.size > 1048576) {
-          msg.className = "msg err";
-          msg.textContent = "Profile picture must be 1MB or smaller.";
-          return;
-        }
-        pfpDataUrl = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-      }
-
       try {
+        if (fileInput.files && fileInput.files[0]) {
+          pfpDataUrl = await imageFileToDataUrl(fileInput.files[0]);
+        }
+
         await updateDoc(doc(db, "users", currentUser.uid), {
           username: newUsername,
           bio: newBio,
@@ -1101,6 +1287,12 @@
     }
 
     // ADMIN QUESTIONS
+    window.toggleQuestionType = () => {
+      const written = document.getElementById("admin-type").value === "written";
+      document.getElementById("admin-multiple-fields").style.display = written ? "none" : "block";
+      document.getElementById("admin-written-fields").style.display = written ? "block" : "none";
+    };
+
     window.openAdminModal = () => {
       if (!currentUser || currentUser.uid !== ADMIN_UID) return;
       document.getElementById("admin-msg").textContent = "";
@@ -1111,29 +1303,47 @@
       if (!currentUser || currentUser.uid !== ADMIN_UID) return;
       const msg = document.getElementById("admin-msg");
       const qText = document.getElementById("admin-q").value.trim();
-      const opts = [
-        document.getElementById("admin-opt-0").value.trim(),
-        document.getElementById("admin-opt-1").value.trim(),
-        document.getElementById("admin-opt-2").value.trim(),
-        document.getElementById("admin-opt-3").value.trim()
-      ];
-      const correctIndex = parseInt(document.getElementById("admin-correct").value, 10);
+      const answerType = document.getElementById("admin-type").value;
 
-      if (!qText || opts.some(o => !o)) {
+      if (!qText) {
         msg.className = "msg err";
-        msg.textContent = "Fill out the question and all 4 options.";
+        msg.textContent = "Write the question first.";
         return;
       }
 
+      let questionData = { question: qText, answerType, createdAt: serverTimestamp() };
+
+      if (answerType === "multiple") {
+        const opts = [0, 1, 2, 3].map(i => document.getElementById(`admin-opt-${i}`).value.trim());
+        const correctIndex = parseInt(document.getElementById("admin-correct").value, 10);
+        if (opts.some(o => !o)) {
+          msg.className = "msg err";
+          msg.textContent = "Fill out all 4 options.";
+          return;
+        }
+        questionData.options = opts;
+        questionData.correctIndex = correctIndex;
+      } else {
+        const mainAnswer = document.getElementById("admin-written-answer").value.trim();
+        const extraAnswers = document.getElementById("admin-alternate-answers").value
+          .split("\\n").map(a => a.trim()).filter(Boolean);
+        if (!mainAnswer) {
+          msg.className = "msg err";
+          msg.textContent = "Enter the correct answer.";
+          return;
+        }
+        questionData.correctAnswer = mainAnswer;
+        questionData.acceptedAnswers = [...new Set([mainAnswer, ...extraAnswers])];
+      }
+
       try {
-        await addDoc(collection(db, "questions"), {
-          question: qText,
-          options: opts,
-          correctIndex,
-          createdAt: serverTimestamp()
-        });
+        await addDoc(collection(db, "questions"), questionData);
         document.getElementById("admin-q").value = "";
         [0, 1, 2, 3].forEach(i => document.getElementById(`admin-opt-${i}`).value = "");
+        document.getElementById("admin-written-answer").value = "";
+        document.getElementById("admin-alternate-answers").value = "";
+        document.getElementById("admin-type").value = "multiple";
+        toggleQuestionType();
         msg.className = "msg ok";
         msg.textContent = "Question added!";
       } catch (err) {
@@ -1150,6 +1360,10 @@
     ];
 
     window.startGame = async () => {
+      if (currentUser && !currentUser.emailVerified) {
+        showView("account");
+        return;
+      }
       showView("play");
       streak = 0;
       document.getElementById("current-streak").textContent = "0";
@@ -1167,23 +1381,92 @@
     };
 
     function nextQuestion() {
-      if (unusedQuestions.length === 0) {
-        unusedQuestions = [...questionsPool];
-      }
+      if (unusedQuestions.length === 0) unusedQuestions = [...questionsPool];
       const randIdx = Math.floor(Math.random() * unusedQuestions.length);
       currentQuestion = unusedQuestions.splice(randIdx, 1)[0];
 
       document.getElementById("q-text").textContent = currentQuestion.question;
+      const typeEl = document.getElementById("q-type");
       const optContainer = document.getElementById("q-options");
       optContainer.innerHTML = "";
+      typeEl.style.display = "inline-flex";
 
-      currentQuestion.options.forEach((opt, idx) => {
-        const btn = document.createElement("button");
-        btn.className = "option-btn";
-        btn.textContent = opt;
-        btn.onclick = () => handleAnswer(idx, btn);
-        optContainer.appendChild(btn);
-      });
+      const isWritten = currentQuestion.answerType === "written" || Array.isArray(currentQuestion.acceptedAnswers);
+      if (isWritten) {
+        typeEl.textContent = "✎ Written answer";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.id = "written-answer-input";
+        input.className = "answer-input";
+        input.placeholder = "Type your answer...";
+        input.autocomplete = "off";
+        const submit = document.createElement("button");
+        submit.className = "btn btn-primary";
+        submit.style.width = "100%";
+        submit.style.marginTop = "12px";
+        submit.textContent = "Submit answer";
+        submit.onclick = () => handleWrittenAnswer(input.value, submit);
+        input.addEventListener("keydown", e => { if (e.key === "Enter") submit.click(); });
+        optContainer.append(input, submit);
+        const hint = document.createElement("p");
+        hint.className = "answer-hint";
+        hint.textContent = "Capital letters and periods don't matter.";
+        optContainer.appendChild(hint);
+        input.focus();
+      } else {
+        typeEl.textContent = "◈ Multiple choice";
+        (currentQuestion.options || []).forEach((opt, idx) => {
+          const btn = document.createElement("button");
+          btn.className = "option-btn";
+          btn.textContent = opt;
+          btn.onclick = () => handleAnswer(idx, btn);
+          optContainer.appendChild(btn);
+        });
+      }
+    }
+
+    function normalizeAnswer(value) {
+      return String(value || "")
+        .toLocaleLowerCase()
+        .replace(/\\./g, "")
+        .replace(/\\s+/g, " ")
+        .trim();
+    }
+
+    async function handleCorrectAnswer() {
+      streak++;
+      document.getElementById("current-streak").textContent = streak;
+      if (currentUser && currentUserData && streak > (currentUserData.bestStreak || 0)) {
+        currentUserData.bestStreak = streak;
+        await updateDoc(doc(db, "users", currentUser.uid), { bestStreak: streak });
+      }
+      setTimeout(() => nextQuestion(), 650);
+    }
+
+    async function handleWrittenAnswer(value, submitBtn) {
+      const input = document.getElementById("written-answer-input");
+      if (!input || !currentQuestion) return;
+      input.disabled = true;
+      submitBtn.disabled = true;
+
+      const accepted = currentQuestion.acceptedAnswers ||
+        [currentQuestion.correctAnswer || currentQuestion.answer || ""];
+      const normalized = normalizeAnswer(value);
+      const isCorrect = normalized && accepted.some(answer => normalizeAnswer(answer) === normalized);
+
+      if (isCorrect) {
+        input.style.borderColor = "var(--success)";
+        input.style.background = "rgba(52,211,153,.12)";
+        await handleCorrectAnswer();
+      } else {
+        input.style.borderColor = "var(--danger)";
+        input.style.background = "rgba(248,113,113,.12)";
+        document.getElementById("game-over-msg").textContent =
+          currentUser
+            ? `Run ended at a streak of ${streak}.`
+            : `Run ended at a streak of ${streak}. Sign in to save your streak to the leaderboard.`;
+        document.getElementById("game-over-box").style.display = "block";
+      }
     }
 
     async function handleAnswer(selectedIdx, btnEl) {
@@ -1192,15 +1475,7 @@
 
       if (selectedIdx === currentQuestion.correctIndex) {
         btnEl.classList.add("correct");
-        streak++;
-        document.getElementById("current-streak").textContent = streak;
-
-        if (currentUser && currentUserData && streak > (currentUserData.bestStreak || 0)) {
-          currentUserData.bestStreak = streak;
-          await updateDoc(doc(db, "users", currentUser.uid), { bestStreak: streak });
-        }
-
-        setTimeout(() => nextQuestion(), 650);
+        await handleCorrectAnswer();
       } else {
         btnEl.classList.add("wrong");
         buttons[currentQuestion.correctIndex]?.classList.add("correct");
