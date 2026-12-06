@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trivia Time They Told</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://www.google.com/recaptcha/api.js?onload=onRecaptchaLoad&render=explicit" async defer></script>
+  <style>
+    :root {
+      --bg: #070709;
+      --surface: rgba(20, 20, 25, 0.72);
+      --surface-solid: #111116;
+      --surface-hover: #191922;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f5f5f7;
+      --muted: #8e8e9a;
+      --accent: #ffffff;
+      --accent-text: #070709;
+      --gold: #f5c451;
+      --success: #34d399;
+      --danger: #f87171;
+      --radius: 18px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      background-image:
+        radial-gradient(circle at 50% -10%, rgba(120, 119, 198, 0.18), transparent 55%),
+        radial-gradient(circle at 85% 90%, rgba(245, 196, 81, 0.06), transparent 45%);
+    }
+
+    /* Subtle grid texture */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image: linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    main {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .view {
+      display: none;
+      width: 100%;
+      max-width: 560px;
+      animation: fadeUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .view.active {
+      display: block;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* HOME VIEW */
+    .home-wrap {
+      text-align: center;
+      padding: 20px 0;
+    }
+
+    .brand-title {
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-size: clamp(3.4rem, 9vw, 5.4rem);
+      font-weight: 400;
+      line-height: 0.96;
+      letter-spacing: -0.02em;
+      margin-bottom: 40px;
+      background: linear-gradient(180deg, #ffffff 30%, #9b9ba8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand-title span {
+      font-style: italic;
+      display: block;
+    }
+
+    .menu-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 300px;
+      margin: 0 auto;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.98rem;
+      font-weight: 600;
+      padding: 15px 24px;
+      border-radius: 14px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+      font-weight: 700;
+      box-shadow: 0 10px 30px -10px rgba(255, 255, 255, 0.35);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #e6e6eb;
+      border-color: #e6e6eb;
+    }
+
+    .btn-admin {
+      border-color: rgba(245, 196, 81, 0.35);
+      color: var(--gold);
+      background: rgba(245, 196, 81, 0.06);
+      margin-top: 6px;
+    }
+
+    .btn-admin:hover:not(:disabled) {
+      background: rgba(245, 196, 81, 0.14);
+      border-color: rgba(245, 196, 81, 0.6);
+    }
+
+    .btn-sm {
+      padding: 9px 14px;
+      font-size: 0.85rem;
+      border-radius: 10px;
+    }
+
+    .btn-danger {
+      color: var(--danger);
+      border-color: rgba(248, 113, 113, 0.25);
+    }
+
+    .btn-danger:hover {
+      background: rgba(248, 113, 113, 0.1);
+      border-color: rgba(248, 113, 113, 0.5);
+    }
+
+    /* CARDS & PANELS */
+    .panel {
+      background: var(--surface);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 22px;
+      gap: 12px;
+    }
+
+    .panel-title {
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-size: 2rem;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+    }
+
+    /* INPUTS */
+    .field {
+      margin-bottom: 14px;
+      text-align: left;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    textarea,
+    select {
+      width: 100%;
+      background: rgba(10, 10, 14, 0.85);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.94rem;
+      padding: 12px 14px;
+      border-radius: 12px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input:focus, textarea:focus, select:focus {
+      border-color: var(--border-strong);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 76px;
+    }
+
+    /* AVATAR & PROFILE */
+    .profile-top {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    .avatar {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #1c1c24;
+      border: 1px solid var(--border-strong);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 1.5rem;
+      color: var(--muted);
+      overflow: hidden;
+    }
+
+    .avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .avatar-sm {
+      width: 38px;
+      height: 38px;
+      font-size: 0.9rem;
+    }
+
+    .profile-meta h3 {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    .profile-meta p {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-top: 3px;
+      line-height: 1.4;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .stat-lbl {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-top: 3px;
+    }
+
+    .uid-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+
+    .uid-bar code {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text);
+    }
+
+    /* LEADERBOARD */
+    .search-box {
+      margin-bottom: 16px;
+    }
+
+    .lb-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 380px;
+      overflow-y: auto;
+    }
+
+    .lb-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .lb-row:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .lb-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .lb-rank {
+      width: 26px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .lb-rank.top-1 { color: var(--gold); }
+    .lb-rank.top-2 { color: #d1d5db; }
+    .lb-rank.top-3 { color: #d97706; }
+
+    .lb-name {
+      font-weight: 600;
+      font-size: 0.95rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lb-streak {
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      white-space: nowrap;
+    }
+
+    /* GAMEPLAY */
+    .game-hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .streak-pill {
+      color: var(--text);
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.07);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+
+    .question-text {
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 1.4;
+      margin-bottom: 20px;
+    }
+
+    .options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .option-btn {
+      width: 100%;
+      text-align: left;
+      padding: 14px 16px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .option-btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .option-btn.correct {
+      background: rgba(52, 211, 153, 0.15);
+      border-color: var(--success);
+      color: var(--success);
+    }
+
+    .option-btn.wrong {
+      background: rgba(248, 113, 113, 0.15);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 24px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 9px;
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 0.88rem;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+
+    .msg {
+      font-size: 0.84rem;
+      margin-top: 10px;
+      min-height: 18px;
+    }
+
+    .msg.err { color: var(--danger); }
+    .msg.ok { color: var(--success); }
+
+    .recaptcha-wrap {
+      margin: 14px 0;
+      display: flex;
+      justify-content: center;
+      transform: scale(0.95);
+      transform-origin: center;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 18px 0;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <!-- HOME VIEW -->
+    <section id="view-home" class="view active">
+      <div class="home-wrap">
+        <h1 class="brand-title">Trivia Time<span>They Told</span></h1>
+        <div class="menu-stack">
+          <button class="btn btn-primary" onclick="startGame()">Play</button>
+          <button class="btn" onclick="openLeaderboard()">Leaderboard</button>
+          <button class="btn" onclick="openAccount()">Account</button>
+          <button id="btn-admin-open" class="btn btn-admin" style="display:none;" onclick="openAdminModal()">Create Question</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAY VIEW -->
+    <section id="view-play" class="view">
+      <div class="panel">
+        <div class="game-hud">
+          <button class="btn btn-sm" onclick="showView('home')">Back</button>
+          <div class="streak-pill">Streak: <span id="current-streak">0</span></div>
+        </div>
+        <div id="game-area">
+          <p class="question-text" id="q-text">Loading question...</p>
+          <div class="options-list" id="q-options"></div>
+          <div id="game-over-box" style="display:none; margin-top:20px; text-align:center;">
+            <p id="game-over-msg" style="color:var(--muted); margin-bottom:14px;"></p>
+            <button class="btn btn-primary" onclick="startGame()">Play Again</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LEADERBOARD VIEW -->
+    <section id="view-leaderboard" class="view">
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Leaderboard</h2>
+          <button class="btn btn-sm" onclick="showView('home')">Back</button>
+        </div>
+        <div class="search-box">
+          <input type="text" id="lb-search" placeholder="Search username..." oninput="filterLeaderboard()" />
+        </div>
+        <div class="lb-list" id="lb-list">
+          <p style="color:var(--muted); text-align:center; padding:20px;">Loading...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACCOUNT VIEW -->
+    <section id="view-account" class="view">
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Account</h2>
+          <button class="btn btn-sm" onclick="showView('home')">Back</button>
+        </div>
+
+        <!-- AUTH FORM -->
+        <div id="auth-section">
+          <div class="tabs">
+            <button class="tab-btn active" id="tab-login" onclick="switchAuthMode('login')">Sign In</button>
+            <button class="tab-btn" id="tab-register" onclick="switchAuthMode('register')">Create Account</button>
+          </div>
+
+          <div class="field" id="field-username" style="display:none;">
+            <label>Username</label>
+            <input type="text" id="auth-username" maxlength="24" placeholder="player_one" />
+          </div>
+
+          <div class="field">
+            <label>Email</label>
+            <input type="email" id="auth-email" placeholder="you@example.com" />
+          </div>
+
+          <div class="field">
+            <label>Password</label>
+            <input type="password" id="auth-pass" placeholder="••••••••" />
+          </div>
+
+          <div class="recaptcha-wrap">
+            <div id="recaptcha-container"></div>
+          </div>
+
+          <button class="btn btn-primary" style="width:100%;" id="auth-submit-btn" onclick="submitAuth()">Sign In</button>
+          <p class="msg err" id="auth-msg"></p>
+        </div>
+
+        <!-- PROFILE DASHBOARD -->
+        <div id="profile-section" style="display:none;">
+          <div class="profile-top">
+            <div class="avatar" id="my-avatar">?</div>
+            <div class="profile-meta">
+              <h3 id="my-username">User</h3>
+              <p id="my-bio">No bio yet.</p>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div class="stat-val" id="my-streak">0</div>
+              <div class="stat-lbl">Best Streak</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="my-rank">#-</div>
+              <div class="stat-lbl">Rank</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="my-joined">-</div>
+              <div class="stat-lbl">Joined</div>
+            </div>
+          </div>
+
+          <div class="uid-bar">
+            <span>UID: <code id="my-uid">...</code></span>
+            <button class="btn btn-sm" onclick="copyUID()">Copy</button>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="field">
+            <label>Username</label>
+            <input type="text" id="edit-username" maxlength="24" />
+          </div>
+
+          <div class="field">
+            <label>Bio (Max 160 chars)</label>
+            <textarea id="edit-bio" maxlength="160" placeholder="Write something about yourself..."></textarea>
+          </div>
+
+          <div class="field">
+            <label>Profile Picture (Max 1MB)</label>
+            <input type="file" id="edit-pfp" accept="image/*" />
+          </div>
+
+          <div style="display:flex; gap:10px; margin-top:16px;">
+            <button class="btn btn-primary" style="flex:1;" onclick="saveProfile()">Save Changes</button>
+            <button class="btn btn-danger" onclick="logoutUser()">Sign Out</button>
+          </div>
+          <p class="msg" id="profile-msg"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- PUBLIC USER MODAL -->
+  <div class="modal-backdrop" id="user-modal" onclick="if(event.target===this) closeModal('user-modal')">
+    <div class="modal-card">
+      <div class="panel-header">
+        <h3 class="panel-title" style="font-size:1.6rem;">Player Profile</h3>
+        <button class="btn btn-sm" onclick="closeModal('user-modal')">Close</button>
+      </div>
+      <div class="profile-top">
+        <div class="avatar" id="pub-avatar">U</div>
+        <div class="profile-meta">
+          <h3 id="pub-username">Player</h3>
+          <p id="pub-bio">No bio.</p>
+        </div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-val" id="pub-streak">0</div>
+          <div class="stat-lbl">Best Streak</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="pub-rank">#-</div>
+          <div class="stat-lbl">Rank</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="pub-joined">-</div>
+          <div class="stat-lbl">Joined</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN CREATE QUESTION MODAL -->
+  <div class="modal-backdrop" id="admin-modal" onclick="if(event.target===this) closeModal('admin-modal')">
+    <div class="modal-card">
+      <div class="panel-header">
+        <h3 class="panel-title" style="font-size:1.6rem;">Create Question</h3>
+        <button class="btn btn-sm" onclick="closeModal('admin-modal')">Close</button>
+      </div>
+      <div class="field">
+        <label>Question</label>
+        <input type="text" id="admin-q" placeholder="Enter trivia question..." />
+      </div>
+      <div class="field">
+        <label>Option 1</label>
+        <input type="text" id="admin-opt-0" placeholder="First answer" />
+      </div>
+      <div class="field">
+        <label>Option 2</label>
+        <input type="text" id="admin-opt-1" placeholder="Second answer" />
+      </div>
+      <div class="field">
+        <label>Option 3</label>
+        <input type="text" id="admin-opt-2" placeholder="Third answer" />
+      </div>
+      <div class="field">
+        <label>Option 4</label>
+        <input type="text" id="admin-opt-3" placeholder="Fourth answer" />
+      </div>
+      <div class="field">
+        <label>Correct Answer</label>
+        <select id="admin-correct">
+          <option value="0">Option 1</option>
+          <option value="1">Option 2</option>
+          <option value="2">Option 3</option>
+          <option value="3">Option 4</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="createQuestion()">Publish Question</button>
+      <p class="msg" id="admin-msg"></p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth,
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      updateDoc,
+      collection,
+      addDoc,
+      getDocs,
+      query,
+      orderBy,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCnZsfHdv3bDufBcc68kYf33JlV78md-vU",
+      authDomain: "trivia-time-they-told.firebaseapp.com",
+      projectId: "trivia-time-they-told",
+      storageBucket: "trivia-time-they-told.firebasestorage.app",
+      messagingSenderId: "325148321647",
+      appId: "1:325148321647:web:4c64b685e6d7ad08356a9a",
+      measurementId: "G-XN788LRYMP"
+    };
+
+    // REPLACE WITH YOUR ADMIN UID AFTER CREATING YOUR ACCOUNT
+    const ADMIN_UID = "PASTE_YOUR_ADMIN_UID_HERE";
+    const RECAPTCHA_SITE_KEY = "6Lex8BMuAAAAAPx6P5c7RwFUNi_9dpZPX0hw_Il9";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let currentUser = null;
+    let currentUserData = null;
+    let authMode = "login";
+    let recaptchaWidgetId = null;
+    let allUsersCache = [];
+    let questionsPool = [];
+    let unusedQuestions = [];
+    let currentQuestion = null;
+    let streak = 0;
+
+    // reCAPTCHA init
+    window.onRecaptchaLoad = () => {
+      const container = document.getElementById("recaptcha-container");
+      if (container && recaptchaWidgetId === null) {
+        recaptchaWidgetId = grecaptcha.render("recaptcha-container", {
+          sitekey: RECAPTCHA_SITE_KEY,
+          theme: "dark"
+        });
+      }
+    };
+
+    // Navigation
+    window.showView = (name) => {
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      document.getElementById(`view-${name}`).classList.add("active");
+    };
+
+    window.closeModal = (id) => {
+      document.getElementById(id).classList.remove("open");
+    };
+
+    // Auth state listener
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      const adminBtn = document.getElementById("btn-admin-open");
+
+      if (user) {
+        adminBtn.style.display = user.uid === ADMIN_UID ? "inline-flex" : "none";
+        document.getElementById("auth-section").style.display = "none";
+        document.getElementById("profile-section").style.display = "block";
+        await loadMyProfile();
+      } else {
+        currentUserData = null;
+        adminBtn.style.display = "none";
+        document.getElementById("auth-section").style.display = "block";
+        document.getElementById("profile-section").style.display = "none";
+      }
+    });
+
+    window.switchAuthMode = (mode) => {
+      authMode = mode;
+      document.getElementById("tab-login").classList.toggle("active", mode === "login");
+      document.getElementById("tab-register").classList.toggle("active", mode === "register");
+      document.getElementById("field-username").style.display = mode === "register" ? "block" : "none";
+      document.getElementById("auth-submit-btn").textContent = mode === "login" ? "Sign In" : "Create Account";
+      document.getElementById("auth-msg").textContent = "";
+    };
+
+    window.submitAuth = async () => {
+      const msg = document.getElementById("auth-msg");
+      msg.className = "msg err";
+      msg.textContent = "";
+
+      const email = document.getElementById("auth-email").value.trim();
+      const pass = document.getElementById("auth-pass").value;
+      const username = document.getElementById("auth-username").value.trim();
+
+      if (!email || !pass) {
+        msg.textContent = "Please fill in email and password.";
+        return;
+      }
+
+      if (window.grecaptcha && recaptchaWidgetId !== null) {
+        const token = grecaptcha.getResponse(recaptchaWidgetId);
+        if (!token) {
+          msg.textContent = "Please complete the reCAPTCHA check.";
+          return;
+        }
+      }
+
+      try {
+        if (authMode === "register") {
+          if (!username || username.length < 3) {
+            msg.textContent = "Username must be at least 3 characters.";
+            return;
+          }
+          const cred = await createUserWithEmailAndPassword(auth, email, pass);
+          await setDoc(doc(db, "users", cred.user.uid), {
+            uid: cred.user.uid,
+            username,
+            bio: "",
+            pfp: "",
+            bestStreak: 0,
+            createdAt: serverTimestamp()
+          });
+        } else {
+          await signInWithEmailAndPassword(auth, email, pass);
+        }
+        if (window.grecaptcha && recaptchaWidgetId !== null) grecaptcha.reset(recaptchaWidgetId);
+      } catch (err) {
+        msg.textContent = err.message.replace("Firebase: ", "");
+      }
+    };
+
+    window.logoutUser = async () => {
+      await signOut(auth);
+      showView("home");
+    };
+
+    window.openAccount = async () => {
+      showView("account");
+      if (currentUser) await loadMyProfile();
+    };
+
+    function formatDate(ts) {
+      if (!ts) return "Today";
+      const d = ts.toDate ? ts.toDate() : new Date(ts);
+      return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    }
+
+    function renderAvatar(el, pfp, username) {
+      if (pfp) {
+        el.innerHTML = `<img src="${pfp}" alt="avatar" />`;
+      } else {
+        el.textContent = (username || "U").charAt(0).toUpperCase();
+      }
+    }
+
+    async function fetchAllUsersSorted() {
+      const snap = await getDocs(query(collection(db, "users"), orderBy("bestStreak", "desc")));
+      allUsersCache = snap.docs.map((d, idx) => ({
+        rank: idx + 1,
+        ...d.data()
+      }));
+      return allUsersCache;
+    }
+
+    async function loadMyProfile() {
+      if (!currentUser) return;
+      const users = await fetchAllUsersSorted();
+      const userSnap = await getDoc(doc(db, "users", currentUser.uid));
+
+      if (!userSnap.exists()) {
+        await setDoc(doc(db, "users", currentUser.uid), {
+          uid: currentUser.uid,
+          username: currentUser.email.split("@")[0],
+          bio: "",
+          pfp: "",
+          bestStreak: 0,
+          createdAt: serverTimestamp()
+        });
+        return loadMyProfile();
+      }
+
+      currentUserData = userSnap.data();
+      const found = users.find(u => u.uid === currentUser.uid);
+
+      document.getElementById("my-username").textContent = currentUserData.username;
+      document.getElementById("my-bio").textContent = currentUserData.bio || "No bio yet.";
+      document.getElementById("my-streak").textContent = currentUserData.bestStreak || 0;
+      document.getElementById("my-rank").textContent = found ? `#${found.rank}` : "#-";
+      document.getElementById("my-joined").textContent = formatDate(currentUserData.createdAt);
+      document.getElementById("my-uid").textContent = currentUser.uid;
+
+      document.getElementById("edit-username").value = currentUserData.username || "";
+      document.getElementById("edit-bio").value = currentUserData.bio || "";
+      renderAvatar(document.getElementById("my-avatar"), currentUserData.pfp, currentUserData.username);
+    }
+
+    window.copyUID = () => {
+      if (!currentUser) return;
+      navigator.clipboard.writeText(currentUser.uid);
+      const msg = document.getElementById("profile-msg");
+      msg.className = "msg ok";
+      msg.textContent = "UID copied to clipboard.";
+    };
+
+    window.saveProfile = async () => {
+      if (!currentUser) return;
+      const msg = document.getElementById("profile-msg");
+      msg.className = "msg";
+      msg.textContent = "Saving...";
+
+      const newUsername = document.getElementById("edit-username").value.trim();
+      const newBio = document.getElementById("edit-bio").value.trim();
+      const fileInput = document.getElementById("edit-pfp");
+
+      if (newUsername.length < 3) {
+        msg.className = "msg err";
+        msg.textContent = "Username must be at least 3 characters.";
+        return;
+      }
+
+      let pfpDataUrl = currentUserData?.pfp || "";
+
+      if (fileInput.files && fileInput.files[0]) {
+        const file = fileInput.files[0];
+        if (file.size > 1048576) {
+          msg.className = "msg err";
+          msg.textContent = "Profile picture must be 1MB or smaller.";
+          return;
+        }
+        pfpDataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      try {
+        await updateDoc(doc(db, "users", currentUser.uid), {
+          username: newUsername,
+          bio: newBio,
+          pfp: pfpDataUrl
+        });
+        fileInput.value = "";
+        await loadMyProfile();
+        msg.className = "msg ok";
+        msg.textContent = "Profile updated.";
+      } catch (err) {
+        msg.className = "msg err";
+        msg.textContent = err.message;
+      }
+    };
+
+    // LEADERBOARD
+    window.openLeaderboard = async () => {
+      showView("leaderboard");
+      document.getElementById("lb-search").value = "";
+      await fetchAllUsersSorted();
+      renderLeaderboard(allUsersCache);
+    };
+
+    window.filterLeaderboard = () => {
+      const term = document.getElementById("lb-search").value.toLowerCase().trim();
+      const filtered = allUsersCache.filter(u =>
+        (u.username || "").toLowerCase().includes(term)
+      );
+      renderLeaderboard(filtered);
+    };
+
+    function renderLeaderboard(list) {
+      const container = document.getElementById("lb-list");
+      if (!list.length) {
+        container.innerHTML = `<p style="color:var(--muted); text-align:center; padding:20px;">No players found.</p>`;
+        return;
+      }
+      container.innerHTML = "";
+      list.forEach(u => {
+        const row = document.createElement("div");
+        row.className = "lb-row";
+        row.onclick = () => openPublicUser(u);
+
+        const rankClass = u.rank <= 3 ? `top-${u.rank}` : "";
+        const avatarHtml = u.pfp
+          ? `<img src="${u.pfp}" alt="" />`
+          : (u.username || "U").charAt(0).toUpperCase();
+
+        row.innerHTML = `
+          <div class="lb-left">
+            <span class="lb-rank ${rankClass}">#${u.rank}</span>
+            <div class="avatar avatar-sm">${avatarHtml}</div>
+            <span class="lb-name">${escapeHtml(u.username || "Player")}</span>
+          </div>
+          <span class="lb-streak">${u.bestStreak || 0} streak</span>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function openPublicUser(u) {
+      document.getElementById("pub-username").textContent = u.username || "Player";
+      document.getElementById("pub-bio").textContent = u.bio || "No bio.";
+      document.getElementById("pub-streak").textContent = u.bestStreak || 0;
+      document.getElementById("pub-rank").textContent = `#${u.rank}`;
+      document.getElementById("pub-joined").textContent = formatDate(u.createdAt);
+      renderAvatar(document.getElementById("pub-avatar"), u.pfp, u.username);
+      document.getElementById("user-modal").classList.add("open");
+    }
+
+    // ADMIN QUESTIONS
+    window.openAdminModal = () => {
+      if (!currentUser || currentUser.uid !== ADMIN_UID) return;
+      document.getElementById("admin-msg").textContent = "";
+      document.getElementById("admin-modal").classList.add("open");
+    };
+
+    window.createQuestion = async () => {
+      if (!currentUser || currentUser.uid !== ADMIN_UID) return;
+      const msg = document.getElementById("admin-msg");
+      const qText = document.getElementById("admin-q").value.trim();
+      const opts = [
+        document.getElementById("admin-opt-0").value.trim(),
+        document.getElementById("admin-opt-1").value.trim(),
+        document.getElementById("admin-opt-2").value.trim(),
+        document.getElementById("admin-opt-3").value.trim()
+      ];
+      const correctIndex = parseInt(document.getElementById("admin-correct").value, 10);
+
+      if (!qText || opts.some(o => !o)) {
+        msg.className = "msg err";
+        msg.textContent = "Fill out the question and all 4 options.";
+        return;
+      }
+
+      try {
+        await addDoc(collection(db, "questions"), {
+          question: qText,
+          options: opts,
+          correctIndex,
+          createdAt: serverTimestamp()
+        });
+        document.getElementById("admin-q").value = "";
+        [0, 1, 2, 3].forEach(i => document.getElementById(`admin-opt-${i}`).value = "");
+        msg.className = "msg ok";
+        msg.textContent = "Question added!";
+      } catch (err) {
+        msg.className = "msg err";
+        msg.textContent = err.message;
+      }
+    };
+
+    // GAME ENGINE
+    const fallbackQuestions = [
+      { question: "Which planet has the most moons in our solar system?", options: ["Jupiter", "Saturn", "Uranus", "Neptune"], correctIndex: 1 },
+      { question: "What is the chemical symbol for gold?", options: ["Ag", "Gd", "Au", "Go"], correctIndex: 2 },
+      { question: "In which year did the World Wide Web become publicly available?", options: ["1989", "1991", "1995", "1985"], correctIndex: 1 }
+    ];
+
+    window.startGame = async () => {
+      showView("play");
+      streak = 0;
+      document.getElementById("current-streak").textContent = "0";
+      document.getElementById("game-over-box").style.display = "none";
+      document.getElementById("q-text").textContent = "Loading...";
+      document.getElementById("q-options").innerHTML = "";
+
+      const snap = await getDocs(collection(db, "questions"));
+      questionsPool = snap.empty
+        ? [...fallbackQuestions]
+        : snap.docs.map(d => d.data());
+
+      unusedQuestions = [...questionsPool];
+      nextQuestion();
+    };
+
+    function nextQuestion() {
+      if (unusedQuestions.length === 0) {
+        unusedQuestions = [...questionsPool];
+      }
+      const randIdx = Math.floor(Math.random() * unusedQuestions.length);
+      currentQuestion = unusedQuestions.splice(randIdx, 1)[0];
+
+      document.getElementById("q-text").textContent = currentQuestion.question;
+      const optContainer = document.getElementById("q-options");
+      optContainer.innerHTML = "";
+
+      currentQuestion.options.forEach((opt, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "option-btn";
+        btn.textContent = opt;
+        btn.onclick = () => handleAnswer(idx, btn);
+        optContainer.appendChild(btn);
+      });
+    }
+
+    async function handleAnswer(selectedIdx, btnEl) {
+      const buttons = document.querySelectorAll(".option-btn");
+      buttons.forEach(b => b.disabled = true);
+
+      if (selectedIdx === currentQuestion.correctIndex) {
+        btnEl.classList.add("correct");
+        streak++;
+        document.getElementById("current-streak").textContent = streak;
+
+        if (currentUser && currentUserData && streak > (currentUserData.bestStreak || 0)) {
+          currentUserData.bestStreak = streak;
+          await updateDoc(doc(db, "users", currentUser.uid), { bestStreak: streak });
+        }
+
+        setTimeout(() => nextQuestion(), 650);
+      } else {
+        btnEl.classList.add("wrong");
+        buttons[currentQuestion.correctIndex]?.classList.add("correct");
+        document.getElementById("game-over-msg").textContent =
+          currentUser
+            ? `Run ended at a streak of ${streak}.`
+            : `Run ended at a streak of ${streak}. Sign in to save your streak to the leaderboard.`;
+        document.getElementById("game-over-box").style.display = "block";
+      }
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
+      }[m]));
+    }
+  </script>
+</body>
+</html>
