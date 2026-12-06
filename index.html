@@ -712,8 +712,8 @@
         <!-- AUTH FORM -->
         <div id="auth-section">
           <div class="tabs">
-            <button class="tab-btn active" id="tab-login" onclick="switchAuthMode('login')">Sign In</button>
-            <button class="tab-btn" id="tab-register" onclick="switchAuthMode('register')">Create Account</button>
+            <button type="button" class="tab-btn active" id="tab-login" onclick="switchAuthMode('login')">Sign In</button>
+            <button type="button" class="tab-btn" id="tab-register" onclick="switchAuthMode('register')">Create Account</button>
           </div>
 
           <div id="register-fields" style="display:none;">
@@ -732,17 +732,19 @@
             </div>
           </div>
 
-          <div class="field">
-            <label>Email</label>
-            <input type="email" id="auth-email" placeholder="you@example.com" />
-          </div>
+          <form id="auth-login-form" autocomplete="on" onsubmit="event.preventDefault(); submitAuth();">
+            <div class="field">
+              <label for="auth-email">Email</label>
+              <input type="email" id="auth-email" name="email" placeholder="you@example.com" autocomplete="email" autocapitalize="none" spellcheck="false" required />
+            </div>
 
-          <div class="field">
-            <label>Password</label>
-            <input type="password" id="auth-pass" placeholder="••••••••" />
-          </div>
+            <div class="field">
+              <label for="auth-pass">Password</label>
+              <input type="password" id="auth-pass" name="password" placeholder="••••••••" autocomplete="current-password" required />
+            </div>
 
-          <button class="btn btn-primary" style="width:100%;" id="auth-submit-btn" onclick="submitAuth()">Sign In</button>
+            <button type="submit" class="btn btn-primary" style="width:100%;" id="auth-submit-btn">Sign In</button>
+          </form>
           <div class="auth-actions" id="auth-recovery-actions">
             <button class="btn btn-sm" onclick="openModal('password-reset-modal')">Forgot Password?</button>
             <button class="btn btn-sm" onclick="openModal('verification-resend-modal')">Resend Verification</button>
@@ -1148,6 +1150,8 @@
       document.getElementById("tab-register").classList.toggle("active", mode === "register");
       document.getElementById("register-fields").style.display = mode === "register" ? "block" : "none";
       document.getElementById("auth-submit-btn").textContent = mode === "login" ? "Sign In" : "Create Account";
+      document.getElementById("auth-pass").autocomplete = mode === "login" ? "current-password" : "new-password";
+      document.getElementById("auth-login-form").autocomplete = "on";
       document.getElementById("auth-recovery-actions").style.display = mode === "login" ? "flex" : "none";
       document.getElementById("auth-recovery-hint").style.display = mode === "login" ? "block" : "none";
       document.getElementById("auth-msg").textContent = "";
