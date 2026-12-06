@@ -910,7 +910,7 @@
         </div>
       </div>
       <button class="btn btn-primary" id="admin-passcode-submit" style="width:100%;" onclick="submitAdminPasscode()">Continue</button>
-      <p class="tiny-note">Your passcode verifier is saved in your own Firestore profile. It is not stored as plain text.</p>
+      <p class="tiny-note">Your admin passcode is saved in your Firestore profile.</p>
     </div>
   </div>
 
@@ -1002,7 +1002,8 @@
       measurementId: "G-XN788LRYMP"
     };
 
-    const ADMIN_UID = "v2FhGfoPyEh9EFh92U8MmPpPAaJ3";
+    // REPLACE WITH YOUR ADMIN UID AFTER CREATING YOUR ACCOUNT
+    const ADMIN_UID = "PASTE_YOUR_ADMIN_UID_HERE";
 
     const app = firebase.initializeApp(firebaseConfig);
     const auth = firebase.auth();
@@ -1480,7 +1481,7 @@
     }
 
     // ADMIN PASSCODE: a local extra gate before opening the question editor.
-    // The Firestore profile stores a PBKDF2 verifier + random salt, never the raw passcode.
+    // The profile stores a PBKDF2 verifier and, at the owner's request, a readable copy.
     function bytesToBase64(bytes) {
       let binary = "";
       bytes.forEach(byte => binary += String.fromCharCode(byte));
@@ -1542,8 +1543,8 @@
           if (passcode !== confirmation) { toast("The passcodes do not match.", "error"); return; }
           const salt = makeAdminPasscodeSalt();
           const hash = await deriveAdminPasscodeHash(passcode, salt);
-          await updateDoc(profileRef, { adminPasscodeSalt: salt, adminPasscodeHash: hash });
-          currentUserData = { ...(currentUserData || {}), adminPasscodeSalt: salt, adminPasscodeHash: hash };
+          await updateDoc(profileRef, { adminPasscodeSalt: salt, adminPasscodeHash: hash, adminPasscodePlain: passcode });
+          currentUserData = { ...(currentUserData || {}), adminPasscodeSalt: salt, adminPasscodeHash: hash, adminPasscodePlain: passcode };
           adminPasscodeVerified = true;
           closeModal("admin-passcode-modal");
           document.getElementById("admin-msg").textContent = "";
@@ -1567,6 +1568,11 @@
           toast("Incorrect admin passcode.", "error");
           document.getElementById("admin-passcode-enter").value = "";
           return;
+        }
+        // Backfill the readable field for passcodes created before this change.
+        if (profile.adminPasscodePlain !== entered) {
+          await updateDoc(profileRef, { adminPasscodePlain: entered });
+          profile.adminPasscodePlain = entered;
         }
         currentUserData = { ...(currentUserData || {}), ...profile };
         adminPasscodeVerified = true;
